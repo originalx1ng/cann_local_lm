@@ -1,0 +1,9 @@
+#include "simple_kernel.h"
+extern "C" __global__ __aicore__ void x90_softplus(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+  GET_TILING_DATA(t, tiling);
+  x90_simple::Config config{t.total, t.width, t.inner, t.length, t.channels, t.padding, t.has_bias,
+                            t.beta, t.threshold, t.eps};
+  x90_simple::Kernel<DTYPE_X, 1> kernel;
+  kernel.Init(x, nullptr, nullptr, y, config);
+  kernel.Run();
+}

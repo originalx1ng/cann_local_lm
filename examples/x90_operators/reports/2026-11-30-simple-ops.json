@@ -1,0 +1,1048 @@
+{
+  "date": "2026-11-30",
+  "baseline_commit": "d086e23ab1d040643813e5f088bc4cb1052b1914",
+  "branch": "feat/x90-operators",
+  "source_state": "uncommitted working tree; source hashes below",
+  "target": "KirinX90",
+  "cann_version": "9.3.0 mobile-station",
+  "vendor": "cann_local_lm_x90_simple",
+  "operators": [
+    "X90Swish",
+    "X90Softplus",
+    "X90L2Normalize",
+    "X90DepthwiseConv1D"
+  ],
+  "oracle": {
+    "seed": 20261130,
+    "implementation": "Independent PyTorch F.silu, F.softplus, FP32 sum/rsqrt with additive epsilon, F.conv1d; cast to input dtype",
+    "export_host_torch": "2.9.0+cpu",
+    "local_tests_torch": "2.15.0+cpu"
+  },
+  "build": {
+    "host_source_package": "passed",
+    "ge_models": 19,
+    "production_epair_exports": 19,
+    "production_compiler_models": 4,
+    "production_compiler": "Rebuilt modified compile_main.cc and custom registration plugin; reused unchanged baseline backend library. Bridge/plugin sources match after newline normalization.",
+    "compiler_sha256": [
+      "73cbffb0864299d57f2a5a00415a10ca87a6d4c5a435d26d3214a4d808ba8a12  /home/ubuntu/x90-operators/simple-production-final/cann_lm_compile",
+      "3e8d3af777a20a398873ee342a4d8429fda22abf20b74a6ebc7b942c43846127  /home/ubuntu/x90-operators/simple-production-final/libcustom_pass_plugin.so",
+      "400e47d17b0e40f1a3ec7d1088cc16758a21b6bed72831d3aa2f4d17e8ff6fc2  /home/ubuntu/gemma-x90-build/source/build/libtorch_delegate_backend.so"
+    ],
+    "strict_cpp_checks": "-Wall -Wextra -Werror: runner, production main/plugin, standalone GE compiler and all Host registrations; SDK deprecation pragma notes remain",
+    "source_matches_vm_verified": [
+      "operators/x90/common/simple_kernel.h",
+      "operators/x90/common/simple_host.h",
+      "operators/x90/common/simple_tiling.h",
+      "examples/x90_operators/common/compile_graph.cpp",
+      "cann_local_lm/converter/export/csrc/tools/compile_main.cc"
+    ],
+    "ge_options": {
+      "ge.exec.precision_mode": "must_keep_origin_dtype",
+      "ge.op_compiler_cache_mode": "disable",
+      "fusion_switch": "production fusion_autoub_off.cfg"
+    },
+    "contract_rejections": [
+      "beta=0",
+      "threshold=NaN",
+      "axis=99",
+      "eps=0",
+      "padding=1"
+    ],
+    "contract_rejection_evidence": "build-final/evidence/contracts.tar.gz; same final Host implementation, v4 build",
+    "converter_registration": "KirinX90 custom nodes and 7 invalid contracts passed; Kirin9000 retained original nodes"
+  },
+  "device": {
+    "launcher": "HiShell signed ELF",
+    "backend": "HIAI_F",
+    "nnrt_device_type": 3,
+    "selected_cpu_backend": false,
+    "ge_cases_passed": 19,
+    "production_cases_passed": 4,
+    "total_cases_passed": 23,
+    "suite_exit": 0,
+    "deployed_sha256_verified": true,
+    "runner_sha256": "7025eb43d51f14843c3a63847b089d91e920841c7b98aa895dbd7955c8c92620",
+    "directory": "/storage/Users/currentUser/Documents/CANN-X90-FourOps-v6-20261130"
+  },
+  "validation": {
+    "cpu_unittest": "15 passed",
+    "python_syntax": "passed",
+    "shell_syntax": "passed",
+    "git_diff_check": "passed",
+    "full_python_suite": "Attempted; unavailable in local venv: No module named pytest",
+    "full_cpp_asan_suite": "not run; targeted real-CANN compilation and device execution performed"
+  },
+  "precision_summary": {
+    "elements": 1922834,
+    "bitwise_exact_cases": 13,
+    "max_abs_fp16": 0.0001220703125,
+    "max_abs_fp32": 2.384185791015625e-07
+  },
+  "fix_evidence": [
+    "FP32 outputs in the initial build were FP16-rounded; must_keep_origin_dtype restored FP32 precision.",
+    "L2 Rsqrt uses two Newton iterations; Softplus uses a three-term log1p Taylor correction below exp(-abs(beta*x))=0.01.",
+    "Updating source OPP and expanding shared headers alone retained identical stale FP16 L2 outputs. A fresh-cache build with GE disk caching disabled changed L2 T=1 max error from 0.0009765625 to 0.0. Final v6 suite passed.",
+    "Initial GE decompositions compiled but NNRT executor construction failed on this device/package. Dedicated Ascend C nodes execute successfully; no general unsupported-primitive claim is made."
+  ],
+  "limits": [
+    "Full Qwen3.5 graph, recurrent convolution cache wiring, causal output slicing and text generation were not validated.",
+    "Kernels are correctness baselines: L2 uses one block and convolution uses scalar four-tap accumulation. Timings are single RunSync observations, not kernel performance benchmarks.",
+    "Static positive dimensions and FP16/FP32 only; L2 axis width <=256; convolution K=4, groups=C, stride=dilation=1, padding=0/3.",
+    "Convolution FP32 is registered but device precision coverage in this report is FP16 only. No dynamic shapes, BF16, empty tensors or exhaustive nonfinite/extreme FP32-domain validation.",
+    "Keeping FP32 inputs in the production compiler may expose unsupported dtypes elsewhere in a full model; full-model compilation needs separate acceptance."
+  ],
+  "cases": [
+    {
+      "configuration": {
+        "name": "swish_t1",
+        "op": "swish",
+        "shape": [
+          1,
+          1,
+          6144
+        ],
+        "input_bytes": [
+          12288
+        ],
+        "output_bytes": 12288,
+        "output_shape": [
+          1,
+          1,
+          6144
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "swish_t1",
+        "passed": true,
+        "elements": 6144,
+        "max_abs": 0.0,
+        "atol": 2e-07,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 1.20031,
+      "model_sha256": "fd2123cdf1831a26047a182671698eae2e26f197e292137d8ae862626c54a0c8",
+      "output_sha256": "e490908fde262e2a0c79ea6105c3d4e2927d9d5e7b133ab25d4a3194a04fb994",
+      "expected_sha256": "e490908fde262e2a0c79ea6105c3d4e2927d9d5e7b133ab25d4a3194a04fb994",
+      "input_sha256": {
+        "input0.bin": "e9626e2f53fdf8ac125223d0d18167016dee2585e8ca863e7f6950925e8505f6"
+      }
+    },
+    {
+      "configuration": {
+        "name": "softplus_t1",
+        "op": "softplus",
+        "shape": [
+          1,
+          1,
+          16
+        ],
+        "dtype": "float32",
+        "input_bytes": [
+          64
+        ],
+        "output_bytes": 64,
+        "output_shape": [
+          1,
+          1,
+          16
+        ]
+      },
+      "precision": {
+        "name": "softplus_t1",
+        "passed": true,
+        "elements": 16,
+        "max_abs": 2.9802322387695312e-08,
+        "atol": 1e-07,
+        "rtol": 2e-05
+      },
+      "relative_l2_error": 2.9628808847197397e-11,
+      "run_sync_ms": 1.47812,
+      "model_sha256": "3b9ee96b7185fa7ee305088424fd46f27f10761e87d5d8c005587a0391fc6ea3",
+      "output_sha256": "f3fd0ea216271cf95d561149959e7fa7746ce46b8c00dacc76801a25b0ed657f",
+      "expected_sha256": "de7fd04cab98fce642a881002337f3aa9d01a687fdd5b555f36698dbf8a4f78b",
+      "input_sha256": {
+        "input0.bin": "e0228863bc48f180a94b866b7da76e20d591bf3fba6f624b13820a4b9f7b8f73"
+      }
+    },
+    {
+      "configuration": {
+        "name": "l2_t1",
+        "op": "l2_normalize",
+        "shape": [
+          1,
+          1,
+          16,
+          128
+        ],
+        "input_bytes": [
+          4096
+        ],
+        "output_bytes": 4096,
+        "output_shape": [
+          1,
+          1,
+          16,
+          128
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "l2_t1",
+        "passed": true,
+        "elements": 2048,
+        "max_abs": 0.0,
+        "atol": 2e-07,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 1.08875,
+      "model_sha256": "4e2c1de85b31b23803761cba9b5c2c5df3f627fe04f6a54bc2ab80c9111886c4",
+      "output_sha256": "0c239de0d39393a9d1a27ae4d9c08929c406b41bc46fd489da6e3f6bfa7ccc05",
+      "expected_sha256": "0c239de0d39393a9d1a27ae4d9c08929c406b41bc46fd489da6e3f6bfa7ccc05",
+      "input_sha256": {
+        "input0.bin": "2b0b6b2b703cb5fc3ed769c4018c9269f4405a84af615a29b6e86b8f46940e57"
+      }
+    },
+    {
+      "configuration": {
+        "name": "swish_t64",
+        "op": "swish",
+        "shape": [
+          1,
+          64,
+          6144
+        ],
+        "input_bytes": [
+          786432
+        ],
+        "output_bytes": 786432,
+        "output_shape": [
+          1,
+          64,
+          6144
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "swish_t64",
+        "passed": true,
+        "elements": 393216,
+        "max_abs": 0.0,
+        "atol": 2e-07,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 2.62984,
+      "model_sha256": "ba031311b45d7c66e100760900f35e9165e5010f8106095b169523007816fa17",
+      "output_sha256": "0d27bc6830f683382b2e10191b4e69276810585890c385473739f6b480d9c35a",
+      "expected_sha256": "0d27bc6830f683382b2e10191b4e69276810585890c385473739f6b480d9c35a",
+      "input_sha256": {
+        "input0.bin": "94032a7206cea0d25e56e526ab01e9e6bf4d9b968004c9d53a451cf5df5a125f"
+      }
+    },
+    {
+      "configuration": {
+        "name": "softplus_t64",
+        "op": "softplus",
+        "shape": [
+          1,
+          64,
+          16
+        ],
+        "dtype": "float32",
+        "input_bytes": [
+          4096
+        ],
+        "output_bytes": 4096,
+        "output_shape": [
+          1,
+          64,
+          16
+        ]
+      },
+      "precision": {
+        "name": "softplus_t64",
+        "passed": true,
+        "elements": 1024,
+        "max_abs": 2.384185791015625e-07,
+        "atol": 1e-07,
+        "rtol": 2e-05
+      },
+      "relative_l2_error": 1.4205821078421418e-09,
+      "run_sync_ms": 2.20047,
+      "model_sha256": "f5827186984e50acacedf4e1d2f166429d7a841d82f24a0cb5278f8145200601",
+      "output_sha256": "c4af91afc691cfbff8000da247fd504bfb07a43fa99f1c523a7762f75e69426a",
+      "expected_sha256": "99ffd1ada65cc53493d4d41622a0e834fd5ff656b6d7bfd27ad349f4e3a43f16",
+      "input_sha256": {
+        "input0.bin": "cbb335051e80769ba82bab055bafcea8b83bf484847ba05744482a40b8c6d624"
+      }
+    },
+    {
+      "configuration": {
+        "name": "l2_t64",
+        "op": "l2_normalize",
+        "shape": [
+          1,
+          64,
+          16,
+          128
+        ],
+        "input_bytes": [
+          262144
+        ],
+        "output_bytes": 262144,
+        "output_shape": [
+          1,
+          64,
+          16,
+          128
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "l2_t64",
+        "passed": true,
+        "elements": 131072,
+        "max_abs": 6.103515625e-05,
+        "atol": 2e-07,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 4.424165506048648e-06,
+      "run_sync_ms": 6.51984,
+      "model_sha256": "0f0ca40d96ae75f32ff624146a2d1289090e7408f8ada3b4df414fb1666a1fb7",
+      "output_sha256": "6ccd633b9548806811eb7b7d19f54ab959d86c6fecc49f5249a20912a0546fe0",
+      "expected_sha256": "f64cb9e631b2eac5dd32ccf937df16ae367d1c4e574a613d972b638387b81afd",
+      "input_sha256": {
+        "input0.bin": "15c7c4eb0f8248742e4ebfdbf5e66c8a845930b8f459e821aa09cfcfbe661825"
+      }
+    },
+    {
+      "configuration": {
+        "name": "swish_tail",
+        "op": "swish",
+        "shape": [
+          257
+        ],
+        "input_bytes": [
+          514
+        ],
+        "output_bytes": 514,
+        "output_shape": [
+          257
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "swish_tail",
+        "passed": true,
+        "elements": 257,
+        "max_abs": 0.0,
+        "atol": 2e-07,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 1.12719,
+      "model_sha256": "dee8750b5b9a6843bcec9de0bacb6541ab664209c0cc4466900a9fd01511d0cc",
+      "output_sha256": "01f16e806fa36222ca3a1bda9d03d8bbfde6b83ad0c3d7a4b7e38bfa19e1dc58",
+      "expected_sha256": "01f16e806fa36222ca3a1bda9d03d8bbfde6b83ad0c3d7a4b7e38bfa19e1dc58",
+      "input_sha256": {
+        "input0.bin": "f5babef16708245f9e81b76e249f33c0a5b73f4815cda0c55bb4f0606ae2f50c"
+      }
+    },
+    {
+      "configuration": {
+        "name": "swish_fp32",
+        "op": "swish",
+        "shape": [
+          1,
+          64,
+          2048
+        ],
+        "dtype": "float32",
+        "input_bytes": [
+          524288
+        ],
+        "output_bytes": 524288,
+        "output_shape": [
+          1,
+          64,
+          2048
+        ]
+      },
+      "precision": {
+        "name": "swish_fp32",
+        "passed": true,
+        "elements": 131072,
+        "max_abs": 2.384185791015625e-07,
+        "atol": 1e-07,
+        "rtol": 2e-05
+      },
+      "relative_l2_error": 5.334625464506955e-09,
+      "run_sync_ms": 2.41125,
+      "model_sha256": "dde6d804ea66fb3e2bcba1f5ba89a7cca06dfa6a8296d7f684824e014e2425f9",
+      "output_sha256": "9a2b34d043179bb876503f8eab57bbb5cd3404db167e4c295b14fbb298b0a771",
+      "expected_sha256": "dd59b4a2d52420a4f45152108363e837b27655c33cacb796b161f8fc4d118e33",
+      "input_sha256": {
+        "input0.bin": "d8ceadc26077aeb9b2f632ecc9d457b3b3592d15dc7bfb78b3c8d4d18314c003"
+      }
+    },
+    {
+      "configuration": {
+        "name": "softplus_beta",
+        "op": "softplus",
+        "shape": [
+          257
+        ],
+        "attrs": {
+          "beta": 2.5,
+          "threshold": 3.0
+        },
+        "input_bytes": [
+          514
+        ],
+        "output_bytes": 514,
+        "output_shape": [
+          257
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "softplus_beta",
+        "passed": true,
+        "elements": 257,
+        "max_abs": 0.0,
+        "atol": 2e-07,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 1.78141,
+      "model_sha256": "d789f97cdee2a6d5d7667b34310219cc2187f39cec6968eb63fc9b69ce873c01",
+      "output_sha256": "a517e8c0c7cdc6e72e98d5d5113b6deeddf5df92991287939a0aa7c9a047b7c5",
+      "expected_sha256": "a517e8c0c7cdc6e72e98d5d5113b6deeddf5df92991287939a0aa7c9a047b7c5",
+      "input_sha256": {
+        "input0.bin": "420aaac34e6e41ab6abd1b9efebc237ec61d4c82163377d112a499ebfb8d94ff"
+      }
+    },
+    {
+      "configuration": {
+        "name": "softplus_negative_threshold",
+        "op": "softplus",
+        "shape": [
+          257
+        ],
+        "dtype": "float32",
+        "attrs": {
+          "beta": 0.5,
+          "threshold": -2.0
+        },
+        "input_bytes": [
+          1028
+        ],
+        "output_bytes": 1028,
+        "output_shape": [
+          257
+        ]
+      },
+      "precision": {
+        "name": "softplus_negative_threshold",
+        "passed": true,
+        "elements": 257,
+        "max_abs": 8.940696716308594e-08,
+        "atol": 1e-07,
+        "rtol": 2e-05
+      },
+      "relative_l2_error": 9.373815528370736e-11,
+      "run_sync_ms": 1.47672,
+      "model_sha256": "e135d407d57af371557c31d4b18014599f242e8fd1576fc60c3f50ff063130fd",
+      "output_sha256": "224ea5d4086feab585f8b48d9d736a6889cfa2ce08e212d395a5751c2fbf6a42",
+      "expected_sha256": "03d20360f0b3ad27f08cf43d21b32f26a411737a9265d47c01fff5d5f73a9851",
+      "input_sha256": {
+        "input0.bin": "661251f39ae555bd190e5681a2d688ac1c28f7b6204fcdf9589269a44d8b9227"
+      }
+    },
+    {
+      "configuration": {
+        "name": "l2_tiny",
+        "op": "l2_normalize",
+        "shape": [
+          2,
+          3,
+          128
+        ],
+        "mode": "tiny",
+        "input_bytes": [
+          1536
+        ],
+        "output_bytes": 1536,
+        "output_shape": [
+          2,
+          3,
+          128
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "l2_tiny",
+        "passed": true,
+        "elements": 768,
+        "max_abs": 0.0,
+        "atol": 2e-07,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 1.55969,
+      "model_sha256": "f1d41d3e7cd5500058c98f2956e5a1f41658d3b92ab3718523cd864b43e315ae",
+      "output_sha256": "8adb3d19e492564927503e74fc5ff04410f20562297f8a067d0525a9bb2c2de3",
+      "expected_sha256": "8adb3d19e492564927503e74fc5ff04410f20562297f8a067d0525a9bb2c2de3",
+      "input_sha256": {
+        "input0.bin": "69b4e874f75dd100775822a3647102ecb299e6470a5cdacc5560042473e07c2c"
+      }
+    },
+    {
+      "configuration": {
+        "name": "l2_large",
+        "op": "l2_normalize",
+        "shape": [
+          1,
+          64,
+          16,
+          128
+        ],
+        "mode": "large",
+        "input_bytes": [
+          262144
+        ],
+        "output_bytes": 262144,
+        "output_shape": [
+          1,
+          64,
+          16,
+          128
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "l2_large",
+        "passed": true,
+        "elements": 131072,
+        "max_abs": 0.0001220703125,
+        "atol": 2e-07,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 5.0604456877070354e-06,
+      "run_sync_ms": 7.62844,
+      "model_sha256": "94ab3e114da5ed51f08bab733c9dc7eda0565bc32015eae27f283155e5a4a659",
+      "output_sha256": "70408520e70878e67a4b5860af4ed736fb5cd7887d7a309816f6654136d208f2",
+      "expected_sha256": "cb1745e686d23ade8fea0b3614bc971987b6c6af3164f17b12030ee916041953",
+      "input_sha256": {
+        "input0.bin": "f0a22081da15b55cc89fd6f958a53662b3676dbf76663bc70499fdf1a34e6c2c"
+      }
+    },
+    {
+      "configuration": {
+        "name": "l2_axis",
+        "op": "l2_normalize",
+        "shape": [
+          2,
+          7,
+          3
+        ],
+        "dtype": "float32",
+        "attrs": {
+          "dim": 1,
+          "eps": 0.0001
+        },
+        "input_bytes": [
+          168
+        ],
+        "output_bytes": 168,
+        "output_shape": [
+          2,
+          7,
+          3
+        ]
+      },
+      "precision": {
+        "name": "l2_axis",
+        "passed": true,
+        "elements": 42,
+        "max_abs": 1.1920928955078125e-07,
+        "atol": 1e-07,
+        "rtol": 2e-05
+      },
+      "relative_l2_error": 6.362212029011326e-08,
+      "run_sync_ms": 1.64219,
+      "model_sha256": "dd7b2905ea85eb6da17572ae70e3a862da65a56c4c9926e134a6b6d56c0ec91d",
+      "output_sha256": "8e4eefb724c18913ae9998cf9c7f0506cccec424f4591b246f0c64112594d181",
+      "expected_sha256": "eb9073654002d1916eb3fe725a686291d84b1668cc4771c8b2a4ee49e72dc868",
+      "input_sha256": {
+        "input0.bin": "acf1b0522f1230277a0db6501cc806610bab7c70f36f3aab14fc6284deb057b2"
+      }
+    },
+    {
+      "configuration": {
+        "name": "conv_l5_p0_b0",
+        "op": "depthwise_conv1d",
+        "shape": [
+          1,
+          6144,
+          5
+        ],
+        "bias": false,
+        "attrs": {
+          "padding": 0
+        },
+        "input_bytes": [
+          61440,
+          49152
+        ],
+        "output_bytes": 24576,
+        "output_shape": [
+          1,
+          6144,
+          2
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "conv_l5_p0_b0",
+        "passed": true,
+        "elements": 12288,
+        "max_abs": 0.0,
+        "atol": 2e-05,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 4.34453,
+      "model_sha256": "c16c8c036d0d85791099f75815c8772b72455573e717aeadc98b1a884f7b2598",
+      "output_sha256": "616c11bd73af3d7b3c095cff5d6340fe510b2f3526b516b8ed592c4ae3ae540a",
+      "expected_sha256": "616c11bd73af3d7b3c095cff5d6340fe510b2f3526b516b8ed592c4ae3ae540a",
+      "input_sha256": {
+        "input0.bin": "9dd95a9ace5dd370a32df7ebad14529c1cd20ace8e207363e12348ca8d9e2b5d",
+        "input1.bin": "b74c33681b3d39cc3f2240a410b7642c03cf9b46586821ea912cd9929e79aeca"
+      }
+    },
+    {
+      "configuration": {
+        "name": "conv_l64_p3_b0",
+        "op": "depthwise_conv1d",
+        "shape": [
+          1,
+          6144,
+          64
+        ],
+        "bias": false,
+        "attrs": {
+          "padding": 3
+        },
+        "input_bytes": [
+          786432,
+          49152
+        ],
+        "output_bytes": 823296,
+        "output_shape": [
+          1,
+          6144,
+          67
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "conv_l64_p3_b0",
+        "passed": true,
+        "elements": 411648,
+        "max_abs": 0.0,
+        "atol": 2e-05,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 77.2392,
+      "model_sha256": "c54e89277d55b42137a5db91fc4270cd82841aa361d1062e5f006231efcfffb5",
+      "output_sha256": "c233ecb1b0dc41d051df1846a2fb4d0420bae43dcfd9dbf8dcb3fad058e2ea0d",
+      "expected_sha256": "c233ecb1b0dc41d051df1846a2fb4d0420bae43dcfd9dbf8dcb3fad058e2ea0d",
+      "input_sha256": {
+        "input0.bin": "dab69a0601dfbb82bccaef4a098283ad62423015828063e674a4beffc4a9670f",
+        "input1.bin": "7a08d3f905c679e850087a016b15030bd7a6e243f8fdba5e3b214afc69ad60d9"
+      }
+    },
+    {
+      "configuration": {
+        "name": "conv_l68_p3_b0",
+        "op": "depthwise_conv1d",
+        "shape": [
+          1,
+          6144,
+          68
+        ],
+        "bias": false,
+        "attrs": {
+          "padding": 3
+        },
+        "input_bytes": [
+          835584,
+          49152
+        ],
+        "output_bytes": 872448,
+        "output_shape": [
+          1,
+          6144,
+          71
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "conv_l68_p3_b0",
+        "passed": true,
+        "elements": 436224,
+        "max_abs": 0.0,
+        "atol": 2e-05,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 81.2106,
+      "model_sha256": "976ed453e9815c5a881e4e40f5fef9cecea585f98df7f1ce7baf8076639c4c16",
+      "output_sha256": "024a8681b70b33b8afd3332c789e25e262bcb800608b95f54e6943cea8fb1d7d",
+      "expected_sha256": "024a8681b70b33b8afd3332c789e25e262bcb800608b95f54e6943cea8fb1d7d",
+      "input_sha256": {
+        "input0.bin": "0acef281dd9a833bf847d175ee82d03e12b22a4d498b0f7b7185940ac8a8e9ad",
+        "input1.bin": "8ce4919696ddd4ce9064a5a1419edcf68339ccdf5781497c33f0831c2bc5cb39"
+      }
+    },
+    {
+      "configuration": {
+        "name": "conv_l4_p0_b1",
+        "op": "depthwise_conv1d",
+        "shape": [
+          1,
+          17,
+          4
+        ],
+        "bias": true,
+        "attrs": {
+          "padding": 0
+        },
+        "input_bytes": [
+          136,
+          136,
+          34
+        ],
+        "output_bytes": 34,
+        "output_shape": [
+          1,
+          17,
+          1
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "conv_l4_p0_b1",
+        "passed": true,
+        "elements": 17,
+        "max_abs": 0.0,
+        "atol": 2e-05,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 1.62234,
+      "model_sha256": "9bea0878d3303e4da53b195ad8115e9b45633e42bdb9da9c28fa35472b9ffeb1",
+      "output_sha256": "5505258b7bcfb5a123f0b3502e3c193454813a5532b4fd1c4817538fe637dbf7",
+      "expected_sha256": "5505258b7bcfb5a123f0b3502e3c193454813a5532b4fd1c4817538fe637dbf7",
+      "input_sha256": {
+        "input0.bin": "1493655a90bd0adf1ba97d8967052621fb4abc3162cb10ee06d24ed61241ec9e",
+        "input1.bin": "b65faf295eef458d5875a0f83b4f94b1c17126639c483bfa2b0feca32e4ea892",
+        "input2.bin": "cbae66520d18b5bc6a8557819f62f630a1c937cee041af1145a54d4afa921d73"
+      }
+    },
+    {
+      "configuration": {
+        "name": "conv_l1_p3_b1",
+        "op": "depthwise_conv1d",
+        "shape": [
+          1,
+          17,
+          1
+        ],
+        "bias": true,
+        "attrs": {
+          "padding": 3
+        },
+        "input_bytes": [
+          34,
+          136,
+          34
+        ],
+        "output_bytes": 136,
+        "output_shape": [
+          1,
+          17,
+          4
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "conv_l1_p3_b1",
+        "passed": true,
+        "elements": 68,
+        "max_abs": 0.0,
+        "atol": 2e-05,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 1.45516,
+      "model_sha256": "29264766094e0f5648fb214af6dae453ad2484525780fab4545c920e30ce5b0b",
+      "output_sha256": "1d7c9cb756ee8a9d36c87b0d5a5eeedbd1cfffa9cc63964bf2a952c1c9bc95a3",
+      "expected_sha256": "1d7c9cb756ee8a9d36c87b0d5a5eeedbd1cfffa9cc63964bf2a952c1c9bc95a3",
+      "input_sha256": {
+        "input0.bin": "1c70cbcd48e51b05cc59bbf7b22c4ed8fb8bb2401435edcf9eb3617100508b03",
+        "input1.bin": "e64295b89c17bd68d7fe23feeee9caae4aed71e55e24afd5b7442a0b665d39d4",
+        "input2.bin": "ba104a33a9f352e0298930a10a3bb19929e9ac99bff9c0e3428ffca16fdd3a69"
+      }
+    },
+    {
+      "configuration": {
+        "name": "conv_l67_p0_b1",
+        "op": "depthwise_conv1d",
+        "shape": [
+          1,
+          17,
+          67
+        ],
+        "bias": true,
+        "attrs": {
+          "padding": 0
+        },
+        "input_bytes": [
+          2278,
+          136,
+          34
+        ],
+        "output_bytes": 2176,
+        "output_shape": [
+          1,
+          17,
+          64
+        ],
+        "dtype": "float16"
+      },
+      "precision": {
+        "name": "conv_l67_p0_b1",
+        "passed": true,
+        "elements": 1088,
+        "max_abs": 0.0,
+        "atol": 2e-05,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 1.60484,
+      "model_sha256": "edfd3a9c05a2861311dc8a33ec59e5e5896149be5ab4c5f16822c7be82c91ff3",
+      "output_sha256": "34e4afa0d07506b5d9c9eb60e72bc882fe73070bed331bd96697029cce394fd7",
+      "expected_sha256": "34e4afa0d07506b5d9c9eb60e72bc882fe73070bed331bd96697029cce394fd7",
+      "input_sha256": {
+        "input0.bin": "edce1faf1425487d98fb7944eefbf10824d027e9f34c4e9831fcc98834f77aa8",
+        "input1.bin": "0ed942b014a79eade71edd141170e8780a65b1d53cbd068ca31b8de822253183",
+        "input2.bin": "86e66f91807785669ef7a759a34b89d84bb3812e77810f66d2dc4c82ccc52e97"
+      }
+    },
+    {
+      "configuration": {
+        "name": "production_swish_fp32",
+        "op": "swish",
+        "shape": [
+          1,
+          64,
+          2048
+        ],
+        "dtype": "float32",
+        "input_bytes": [
+          524288
+        ],
+        "output_bytes": 524288,
+        "output_shape": [
+          1,
+          64,
+          2048
+        ],
+        "source": "torch.export -> EPAIR -> cann_lm_compile"
+      },
+      "precision": {
+        "name": "production_swish_fp32",
+        "passed": true,
+        "elements": 131072,
+        "max_abs": 2.384185791015625e-07,
+        "atol": 1e-07,
+        "rtol": 2e-05
+      },
+      "relative_l2_error": 5.334625464506955e-09,
+      "run_sync_ms": 2.87734,
+      "model_sha256": "c59935a78839d9940c573f4c7bbc45c82fc1a945dcc14a9405a07780ef5359e8",
+      "output_sha256": "9a2b34d043179bb876503f8eab57bbb5cd3404db167e4c295b14fbb298b0a771",
+      "expected_sha256": "dd59b4a2d52420a4f45152108363e837b27655c33cacb796b161f8fc4d118e33",
+      "input_sha256": {
+        "input0.bin": "d8ceadc26077aeb9b2f632ecc9d457b3b3592d15dc7bfb78b3c8d4d18314c003"
+      }
+    },
+    {
+      "configuration": {
+        "name": "production_softplus_t64",
+        "op": "softplus",
+        "shape": [
+          1,
+          64,
+          16
+        ],
+        "dtype": "float32",
+        "input_bytes": [
+          4096
+        ],
+        "output_bytes": 4096,
+        "output_shape": [
+          1,
+          64,
+          16
+        ],
+        "source": "torch.export -> EPAIR -> cann_lm_compile"
+      },
+      "precision": {
+        "name": "production_softplus_t64",
+        "passed": true,
+        "elements": 1024,
+        "max_abs": 2.384185791015625e-07,
+        "atol": 1e-07,
+        "rtol": 2e-05
+      },
+      "relative_l2_error": 1.4205821078421418e-09,
+      "run_sync_ms": 1.95719,
+      "model_sha256": "f31e891b99f980599bd1a00cb96f26786742ffaee93b7d6368ba3168417800c9",
+      "output_sha256": "c4af91afc691cfbff8000da247fd504bfb07a43fa99f1c523a7762f75e69426a",
+      "expected_sha256": "99ffd1ada65cc53493d4d41622a0e834fd5ff656b6d7bfd27ad349f4e3a43f16",
+      "input_sha256": {
+        "input0.bin": "cbb335051e80769ba82bab055bafcea8b83bf484847ba05744482a40b8c6d624"
+      }
+    },
+    {
+      "configuration": {
+        "name": "production_l2_t64",
+        "op": "l2_normalize",
+        "shape": [
+          1,
+          64,
+          16,
+          128
+        ],
+        "input_bytes": [
+          262144
+        ],
+        "output_bytes": 262144,
+        "output_shape": [
+          1,
+          64,
+          16,
+          128
+        ],
+        "dtype": "float16",
+        "source": "torch.export -> EPAIR -> cann_lm_compile"
+      },
+      "precision": {
+        "name": "production_l2_t64",
+        "passed": true,
+        "elements": 131072,
+        "max_abs": 6.103515625e-05,
+        "atol": 2e-07,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 4.424165506048648e-06,
+      "run_sync_ms": 6.66766,
+      "model_sha256": "69f8bf8e22776c5a46d5200c43a6b0d3355aa55a08129ad4ef33f83b3a7a13a4",
+      "output_sha256": "6ccd633b9548806811eb7b7d19f54ab959d86c6fecc49f5249a20912a0546fe0",
+      "expected_sha256": "f64cb9e631b2eac5dd32ccf937df16ae367d1c4e574a613d972b638387b81afd",
+      "input_sha256": {
+        "input0.bin": "15c7c4eb0f8248742e4ebfdbf5e66c8a845930b8f459e821aa09cfcfbe661825"
+      }
+    },
+    {
+      "configuration": {
+        "name": "production_conv_l67_p0_b1",
+        "op": "depthwise_conv1d",
+        "shape": [
+          1,
+          17,
+          67
+        ],
+        "bias": true,
+        "attrs": {
+          "padding": 0
+        },
+        "input_bytes": [
+          2278,
+          136,
+          34
+        ],
+        "output_bytes": 2176,
+        "output_shape": [
+          1,
+          17,
+          64
+        ],
+        "dtype": "float16",
+        "source": "torch.export -> EPAIR -> cann_lm_compile"
+      },
+      "precision": {
+        "name": "production_conv_l67_p0_b1",
+        "passed": true,
+        "elements": 1088,
+        "max_abs": 0.0,
+        "atol": 2e-05,
+        "rtol": 0.002
+      },
+      "relative_l2_error": 0.0,
+      "run_sync_ms": 1.77125,
+      "model_sha256": "6ba24b9d69bee349f1f8874544dd948f8d45979cb2e398f8fb986a552791c670",
+      "output_sha256": "34e4afa0d07506b5d9c9eb60e72bc882fe73070bed331bd96697029cce394fd7",
+      "expected_sha256": "34e4afa0d07506b5d9c9eb60e72bc882fe73070bed331bd96697029cce394fd7",
+      "input_sha256": {
+        "input0.bin": "edce1faf1425487d98fb7944eefbf10824d027e9f34c4e9831fcc98834f77aa8",
+        "input1.bin": "0ed942b014a79eade71edd141170e8780a65b1d53cbd068ca31b8de822253183",
+        "input2.bin": "86e66f91807785669ef7a759a34b89d84bb3812e77810f66d2dc4c82ccc52e97"
+      }
+    }
+  ],
+  "working_tree_source_sha256": {
+    "cann_local_lm/converter/export/ge_converters/_x90_simple_ops.py": "196382a243d887f87fcf6e92c28390351c4b51cb8bbfdcba61ba970d56271ccb",
+    "examples/x90_operators/common/build_runner.ps1": "5f5aa641ea536ac371cf1ddc2dddc620610f98965b6a79d8c9b60e225e76eeef",
+    "examples/x90_operators/common/build_simple_ops.sh": "bbcf786f27167f3f0396a3b542206e8e44c3eca31f494d260bd9a160f8cfd26c",
+    "examples/x90_operators/common/check_converters.py": "0d12daf20e7d7731c9a83f5d30df93689d6a3e3f9b0925b97c5cd107a1e75cb5",
+    "examples/x90_operators/common/check_simple_contracts.py": "b25d0775711c4d1def887d595b24852b4527180554265b93857a27e2ea588a58",
+    "examples/x90_operators/common/compile_graph.cpp": "7d8884578e06c006507b71c9fe408740ba885b07df24f59731205051c184893b",
+    "examples/x90_operators/common/export_simple_epair.py": "5bb1a96f13bbc1cba8b8308961886ae77d051b52a95912b8bae708ab5a9df12b",
+    "examples/x90_operators/common/run_graph.cpp": "a5d6feb8967a9bb666991be698f9d26ec97b087169d0353ff1f07d653b0f72cc",
+    "examples/x90_operators/common/simple_ops_data.py": "8b57d6e72296538b4cc65c827864400804ee5d85a3d18d35af21aec93e997961",
+    "operators/x90/common/prepare_simple_ops.py": "860a489650ab7f1cb3449ec70d8bd904201d1a4364ce145ff5fdf516f55aa0d3",
+    "operators/x90/common/simple_host.h": "403d4624740cafa8d9373a505b1291d1e7525e4e1b85821a9771fa98ec2346c8",
+    "operators/x90/common/simple_kernel.h": "ebff6168002dd22b48c2478b6b6d54a064567075ebb20fe5b81befeb18bd0171",
+    "operators/x90/common/simple_tiling.h": "8100d620ce87c21465a965619358273feecb32de1942c3b49665a72ffbdf535d",
+    "operators/x90/depthwise_conv1d/op_host/x90_depthwise_conv1d.cpp": "3def4d8c6b40a9b249b22427b7b71f56c5fc6808a2462bd1280932e83aa6c586",
+    "operators/x90/depthwise_conv1d/op_kernel/x90_depthwise_conv1_d.cpp": "2a36c64b3c56739318e87da646c3650f64947e0645b2b0f2697dd7bf147b18dd",
+    "operators/x90/l2_normalize/op_host/x90_l2_normalize.cpp": "6e1a310e694329f8d083587de3dfb4a0da122d68b880c0fab67fc1707fba9ebe",
+    "operators/x90/l2_normalize/op_kernel/x90_l2_normalize.cpp": "5e43aa515d7726fe4656e13c45951b8ee213c5bb513f72717b9ace75a22e3365",
+    "operators/x90/softplus/op_host/x90_softplus.cpp": "43cf3d638b9a46eff293337c5481b9247be6538eafa66224331ab14b20668efc",
+    "operators/x90/softplus/op_kernel/x90_softplus.cpp": "a0fd6e24dae09335765535510e2e5eaa3bb79e7860e05f03af6b3cd04ae0792f",
+    "operators/x90/swish/op_host/x90_swish.cpp": "7af2ae32a7fb0038c948f5f079a78b1aca40253b900f9d445be8b48679239799",
+    "operators/x90/swish/op_kernel/x90_swish.cpp": "bd2f2d9504cae5725dc681bc27513252dd782304972982983d8ae596e6ef3b9e",
+    "tests/python/operators/x90/test_simple_ops_data.py": "1b793274d084ccc03ca6737b7d8efb70f6535fec06bc022200edfe34d8f6258b",
+    "cann_local_lm/converter/export/csrc/inc/external/reg_register.h": "6a2dbb6c8f5d0dc012a3fccf3c72c83cc0c4e80f59dd6bf196dbb1b3180a9f0f",
+    "cann_local_lm/converter/export/csrc/tools/compile_main.cc": "945d88554db3bc76892abb40c7bb774bd65e29c23583c61f819ecb7445c12b99",
+    "cann_local_lm/converter/export/ge_converters/_kirin_converter_patches.py": "b5b9b008ffe769cb1d01677bb4ae5e82032f038a8940d419f27cd84ea17f2ca2",
+    "cann_local_lm/converter/export/ge_converters/ge_converter.py": "aa6d03f1731c880a79fb0dd6ab369d6f60b2298f19eaaff3b4d1034e2f04debf"
+  },
+  "raw_artifacts_local": {
+    "package": "examples/x90_operators/artifacts/simple_ops/package-v6",
+    "results": "examples/x90_operators/artifacts/simple_ops/runs/custom-v6/results",
+    "runtime_log": "examples/x90_operators/artifacts/simple_ops/runs/custom-v6/runtime.log",
+    "build_logs": "examples/x90_operators/artifacts/simple_ops/build-final",
+    "bundle": "examples/x90_operators/artifacts/simple_ops/bundles/four-ops-v6.tar.gz",
+    "source_opp": "examples/x90_operators/artifacts/simple_ops/bundles/source-opp.tar.gz"
+  }
+}

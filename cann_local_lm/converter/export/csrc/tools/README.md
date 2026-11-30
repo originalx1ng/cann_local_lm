@@ -9,7 +9,7 @@
 | 文件 | 作用 |
 |------|------|
 | `compile_main.cc` | 工具主程序：EpairModelLoader 加载 epair → 构建 GE Graph → `aclgrphBuildInitialize`/`BuildModel`/`SaveModel`/`Finalize` → OM/OMC |
-| `reg_register.h` | 自研算子注册（仅 `ChunkGatedDeltaRule`；标准算子由 CANN opp 运行时加载） |
+| `reg_register.h` | 自研算子注册（`ChunkGatedDeltaRule` 及四个 `X90*` 算子；标准算子由 CANN opp 运行时加载） |
 | `fusion_autoub_off.cfg` | GE 融合开关配置（关 AUB + AddRmsNorm/InplaceAddRmsNorm） |
 
 ## 流程（3 阶段）

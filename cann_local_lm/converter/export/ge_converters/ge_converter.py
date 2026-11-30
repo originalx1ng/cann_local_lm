@@ -141,4 +141,4 @@ def register_ge_converters() -> None:
     if "kirin" in _soc.lower() or os.environ.get("KIRIN_CONVERTER_PATCHES", "") == "1":
         from ._kirin_converter_patches import register_kirin_patches
 
-        register_kirin_patches()
+        register_kirin_patches(x90=_soc.lower() == "kirinx90")

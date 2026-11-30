@@ -194,10 +194,17 @@ int main(int argc, char* argv[])
     // On A3 GE packages its temporary external weights under <om>/weight and
     // stores a relative FileConstant location, so the OM directory can be moved.
     const bool is_a3 = soc_version.rfind("Ascend910_93", 0) == 0;
-    if (is_a3) {
+    const bool is_x90 = soc_version == "KirinX90" || soc_version == "kirinx90";
+    if (is_a3 || is_x90) {
         // A3 ChunkGatedDeltaRule requires a BF16 recurrent state. GE can
         // promote it to FP32 and select a kernel unavailable on this device.
+        // X90 FP32 gates/custom operators must not be silently reduced to FP16.
         init_options.emplace(ge::AscendString("ge.exec.precision_mode"), ge::AscendString("must_keep_origin_dtype"));
+    }
+    if (is_x90) {
+        // Source OPP updates can retain the same operator signature. Rebuild
+        // kernels so an older cached implementation cannot enter a new OMC.
+        init_options.emplace(ge::AscendString("ge.op_compiler_cache_mode"), ge::AscendString("disable"));
     }
     std::string weight_dir_path;
     if (const char* w = std::getenv("GE_EXTERNAL_WEIGHT"); w != nullptr && w[0] != '0' && !is_a3) {

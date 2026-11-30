@@ -20,7 +20,7 @@ from typing import Any, Optional, Union
 import torch
 
 
-def register_kirin_patches() -> None:
+def register_kirin_patches(*, x90: bool = False) -> None:
     from torchair import register_fx_node_ge_converter
     from torchair._ge_concrete_graph import ge_apis as ge
     from torchair.ge import attr
@@ -32,6 +32,13 @@ def register_kirin_patches() -> None:
         dtype_promote,
     )
     from torchair.ge._ge_graph import dont_prune_me
+
+    if x90:
+        from . import _x90_simple_ops
+
+        register_fx_node_ge_converter(torch.ops.aten.silu.default)(_x90_simple_ops.swish)
+        register_fx_node_ge_converter(torch.ops.aten.softplus.default)(_x90_simple_ops.softplus)
+        register_fx_node_ge_converter(torch.ops.cann_local_lm.l2norm.default)(_x90_simple_ops.l2_normalize)
 
     def _matmul_v3(x1, x2):
         return ge_op(
@@ -253,6 +260,12 @@ def register_kirin_patches() -> None:
         *,
         meta_outputs: TensorSpec = None,
     ):
+        if x90:
+            w_dims = _x90_simple_ops.shape(weight)
+            if len(w_dims) == 3 and w_dims[1:] == [1, 4] and groups == w_dims[0]:
+                return _x90_simple_ops.depthwise_conv1d(
+                    x, weight, bias, stride, padding, dilation, groups, meta_outputs=meta_outputs
+                )
         s = stride[0] if isinstance(stride, (list, tuple)) and stride else 1
         p = padding[0] if isinstance(padding, (list, tuple)) and padding else 0
         d = dilation[0] if isinstance(dilation, (list, tuple)) and dilation else 1

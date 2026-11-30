@@ -3,10 +3,10 @@
 //
 // CANN 库 (libge_compiler.so + opp 算子包) 已内置全部标准算子 (MatMul/Add/
 // FusedInferAttentionScore/AddRmsNorm/RotaryMul 等 80+), 无需在此重复注册。
-// 本文件仅注册 CANN 库中不包含的自研算子。
+// 本文件注册 ChunkGatedDeltaRule 和四个 X90 自定义算子。
 //
 // 验证方式: 注释掉本文件后编译, GE 报 "not registered" 的算子即为需保留项。
-// 参见 csrc/tools/README.md: "自研算子注册（仅 ChunkGatedDeltaRule；标准算子由 CANN opp 运行时加载）"
+// 参见 csrc/tools/README.md: "自研算子注册"；标准算子由 CANN opp 运行时加载
 // =============================================================================
 
 #include <graph/operator_reg.h>
@@ -30,5 +30,33 @@ REG_OP(ChunkGatedDeltaRule)
     .OUTPUT(final_state, TensorType({DT_FLOAT16, DT_BF16}))
     .ATTR(scale_value, Float, 1.0f)
     .OP_END_FACTORY_REG(ChunkGatedDeltaRule)
+
+// KirinX90 simple operator source package: cann_local_lm_x90_simple.
+REG_OP(X90Swish)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OP_END_FACTORY_REG(X90Swish)
+
+REG_OP(X90Softplus)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .ATTR(beta, Float, 1.0f)
+    .ATTR(threshold, Float, 20.0f)
+    .OP_END_FACTORY_REG(X90Softplus)
+
+REG_OP(X90L2Normalize)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .ATTR(axis, Int, -1)
+    .ATTR(eps, Float, 1e-6f)
+    .OP_END_FACTORY_REG(X90L2Normalize)
+
+REG_OP(X90DepthwiseConv1D)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .INPUT(weight, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .ATTR(padding, Int, 0)
+    .OP_END_FACTORY_REG(X90DepthwiseConv1D)
 
 } // namespace ge
