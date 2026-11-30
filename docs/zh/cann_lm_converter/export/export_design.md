@@ -1364,7 +1364,7 @@ HF (Gemma4ClippableLinear):           cann_local_lm (nn.Linear):
 
 `ChunkGatedDeltaRule` 的 `reg_register.h` 声明接受 FP16/BF16 的 query、key、value、beta、initial_state、out 和 final_state；`g` 保持 FP32，序列长度保持 INT32。增加 FP16 声明用于匹配 X90 导出图，不代表已提供 X90 kernel。
 
-开发入口、Add 独立算子包、可复现 GE 编译脚本及后续 GDN 精度契约见 [X90 算子开发说明](../../../../operators/x90/README.md)。当前生产 converter 的分解规则未改变，GDN decode/prefill kernel 仍待实现。
+开发入口、独立算子包、可复现 GE 编译脚本及精度契约见 [X90 算子开发说明](../../../../operators/x90/README.md)。GDN 已实现 X90 FP16 kernel，支持 B=1、T=1/64、H=16、Dk=Dv=128，并通过单步、状态链及边界真机验证。编译进程通过 `ASCEND_CUSTOM_OPP_PATH` 加载 vendor `cann_local_lm_x90_gdn`，沿用现有节点类型和属性，不修改 converter 的输入顺序。具体支持范围和加载步骤见 [GDN 接入说明](../../../../examples/x90_operators/gated_delta_rule/README.md)。当前 prefill 是逐 token 递推基线，四个简单算子的生产分解规则未改变，完整模型仍待验证。
 
 | 文档 | 关联内容 |
 |------|---------|

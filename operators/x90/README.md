@@ -15,10 +15,12 @@ operators/x90/                         # 算子源码、精度标杆、接口契
 ├── softplus/                          # README.md + reference.py
 ├── l2_normalize/                      # README.md + reference.py
 ├── depthwise_conv1d/                  # README.md + reference.py
-└── gated_delta_rule/                  # README.md + reference.py
+└── gated_delta_rule/                  # Host/kernel、prepare.py、CPU 标杆
 
 examples/x90_operators/                # 端到端编译、部署、精度验证
 ├── add/                               # GE 图、OHOS runner、数据及构建脚本
+├── gated_delta_rule/                  # decode/prefill 图与状态链验收
+├── common/                            # Add/GDN 共用的 NNRT 加载与资源管理
 ├── reports/                           # 可入库的验收摘要，按日期命名
 └── artifacts/<op>/                    # 不入库的生成产物
     ├── package/                       # 本次运行所需模型、执行器、输入及标杆
@@ -38,9 +40,9 @@ tests/python/operators/x90/           # 每个算子一个 test_<op>.py
 | SoftplusV2 | [softplus/](softplus/README.md) | CPU 标杆通过；待验证稳定分解和属性语义 |
 | L2Normalize | [l2_normalize/](l2_normalize/README.md) | CPU 标杆通过；待验证 FP32 归约 |
 | Conv2DV2 的逐通道 Conv1D 场景 | [depthwise_conv1d/](depthwise_conv1d/README.md) | CPU 标杆通过；待接入切片乘加或专用 kernel |
-| GDN decode → prefill | [gated_delta_rule/](gated_delta_rule/README.md) | CPU 标杆通过；kernel/tiling 未实现 |
+| GDN decode → prefill | [gated_delta_rule/](gated_delta_rule/README.md) | T=1/64 kernel、Host 和 11 组真机精度通过；prefill 分块优化待做 |
 
-四个简单算子先验证基础算子分解；确需 Ascend C 时，在对应目录增加 `op_host/`、`op_kernel/` 和声明文件。当前未创建占位 kernel，也未切换生产 converter。`ChunkGatedDeltaRule` 的 GE 声明已增加 FP16 并保留 BF16，这只修正类型声明。
+四个简单算子先验证基础算子分解；确需 Ascend C 时，在对应目录增加 `op_host/`、`op_kernel/` 和声明文件。当前未切换它们的生产 converter。GDN 使用现有 `ChunkGatedDeltaRule` ABI，通过独立 FP16 算子包为 X90 提供实现；注册声明保留 BF16 不代表此包支持 BF16。
 
 ## 目录约定
 
@@ -60,7 +62,7 @@ python -m unittest discover -s tests/python/operators/x90 -p 'test_*.py' -v
 python -m unittest discover -s tests/python/operators/x90 -p test_softplus.py -v
 ```
 
-[Add 验收及 CPU 标杆记录](../../examples/x90_operators/reports/2026-11-30.json) 保留了整理前的实测结果。目录整理将原来合并的 Softplus/Conv1D 非法参数测试拆到各自文件，总计 10 项测试，覆盖内容不变。GDN 与完整模型仍未真机验收。
+[Add 验收及 CPU 标杆记录](../../examples/x90_operators/reports/2026-11-30.json) 保留了最初的实测结果。当前 13 项 CPU 测试通过，其中 GDN 数据测试覆盖错误输出/state 拒绝及 FP16 调用边界。GDN 单算子已完成真机验收，完整模型仍未验证。
 
 ## 官方资料
 

@@ -1,0 +1,546 @@
+{
+  "date": "2026-11-30",
+  "baseline_commit": "d2f47a1bab48e6e03bc02cca5a79b58c63f1f67e",
+  "target": "KirinX90",
+  "cann_version": "9.3.0 mobile-station",
+  "operator": "ChunkGatedDeltaRule",
+  "vendor": "cann_local_lm_x90_gdn",
+  "contract": {
+    "batch": 1,
+    "tokens": [
+      1,
+      64
+    ],
+    "heads": 16,
+    "dk": 128,
+    "dv": 128,
+    "io_state_dtype": "float16",
+    "compute_dtype": "float32",
+    "state_layout": "B,H,Dv,Dk",
+    "g_dtype": "float32 (optional)",
+    "length_dtype": "int32[1], within [0,T]"
+  },
+  "build": {
+    "host_and_source_package": "passed",
+    "clean_ge_build": "passed: decode, prefill, scale=0, no-g",
+    "runner_cross_compile_and_sign": "passed: -Wall -Wextra -Werror; static C++ runtime",
+    "contract_rejections": {
+      "tokens_2": "passed: GE InferShape rejected",
+      "nan_scale": "passed: tiling rejected"
+    },
+    "note": "CANN SDK headers emitted deprecated intrinsic warnings during kernel compilation"
+  },
+  "device": {
+    "launcher": "HiShell signed ELF",
+    "backend": "HIAI_F",
+    "nnrt_device_type": 3,
+    "cases_passed": 11,
+    "suite_exit": 0,
+    "selected_cpu_backend": false,
+    "deployed_sha256_verified": true,
+    "deployed_sha256": {
+      "run_gdn": "487285629767e375a2b08105f34737f3832c0c3360371d5461cfcb0c587d3dc4",
+      "x90_gdn_t1.omc": "dd2df598629039301b1e51b904fd54c6076bd2a70d61a559317573dd93618a1a",
+      "x90_gdn_t64.omc": "160822002c7b261a9144f956397dc1388b40836b846fd283d6dd36c837a10fe9",
+      "x90_gdn_zero_scale.omc": "435937559cbc4f9af00d799eb82cfcdbec4dc1a83c7c096f1a7b4041e3089f5b",
+      "x90_gdn_no_g.omc": "fc3779464f9a9e37b7b8b377246941a2d77efec1049f79bb56f8313d648f297a"
+    }
+  },
+  "tolerance": {
+    "output_atol": 0.0001,
+    "state_atol": 0.001,
+    "rtol": 0.002,
+    "max_relative_l2": 0.001,
+    "inactive_output": "exact zero"
+  },
+  "max_output_absolute_error": 3.0517578125e-05,
+  "max_state_absolute_error": 0.00048828125,
+  "oracle": "repository torch_recurrent_gated_delta_rule; explicit query scale adjustment; FP16 state rounding at each invocation boundary",
+  "cases": {
+    "decode_zero_state": {
+      "configuration": {
+        "tokens": 1,
+        "steps": 1,
+        "seed": 90,
+        "zero_state": true,
+        "scale": 0.08838834764831845,
+        "active": null,
+        "gate": "normal"
+      },
+      "status": "passed",
+      "output": {
+        "elements": 2048,
+        "max_abs_error": 3.814697265625e-06,
+        "relative_l2_error": 2.2288784614828533e-05
+      },
+      "final_state": {
+        "elements": 262144,
+        "max_abs_error": 0.0,
+        "relative_l2_error": 0.0
+      },
+      "run_sync_total_ms": 3.60266,
+      "run_sync_mean_ms": 3.60266,
+      "actual_sha256": {
+        "output.bin": "ad95ea9c38a0dce899b2dc588ad53fc0b16884b56ca5c62f3d9b5d8ac43490c0",
+        "final_state.bin": "0a4b12a046e58a9e243a413a928b21d9fbafcf9cedfa80875442413431ecdcb2"
+      },
+      "input_sha256": {
+        "beta.bin": "6c55fb3614856591c114aaedcbd904feecd117e67ff1ba0306934d8dea9af26c",
+        "g.bin": "ef882c8c86874bc0d45b281cf4bc012f86ef73a85ba1c6acff18b99cf56039f4",
+        "initial_state.bin": "9e77aa1dbb32db78c653c8e6f034137b92ca3855069d77dcfb897891e642cac8",
+        "key.bin": "3549778f1657471e684e84724780b0db7c086a1667479ea875df1701a1a82b7d",
+        "lengths.bin": "67abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa450",
+        "query.bin": "4bf79fd78436fdbea0223199e017e3eff2ed2ca8b4f78468c7998cd278590519",
+        "value.bin": "736e70703bfb9d5bd1be3a9afe799f0ff5cb5a073fbb2c918d7fbcda3c7997d1"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "GDN RunSync succeeded; T=1 steps=1 inputs=7 output_bytes=4096 state_bytes=524288 total_ms=3.60266"
+      ]
+    },
+    "decode_nonzero": {
+      "configuration": {
+        "tokens": 1,
+        "steps": 1,
+        "seed": 91,
+        "zero_state": false,
+        "scale": 0.08838834764831845,
+        "active": null,
+        "gate": "normal"
+      },
+      "status": "passed",
+      "output": {
+        "elements": 2048,
+        "max_abs_error": 0.0,
+        "relative_l2_error": 0.0
+      },
+      "final_state": {
+        "elements": 262144,
+        "max_abs_error": 3.0517578125e-05,
+        "relative_l2_error": 6.051677191075329e-07
+      },
+      "run_sync_total_ms": 3.55938,
+      "run_sync_mean_ms": 3.55938,
+      "actual_sha256": {
+        "output.bin": "5854beddf0e36fa6a20427793fd9057795131c8333fe15a63063899e4101e43c",
+        "final_state.bin": "32da8a0c8fbe9e3af5a3bdab670e4a8c754896333c7e012bf974d1d83b1063a6"
+      },
+      "input_sha256": {
+        "beta.bin": "dadcc630be9c5887432889a586b69a197ecf645ebd156ede5be95b2f8d4fe71d",
+        "g.bin": "d91c055102403e9a8be85f96c3b35ca356012c477ad2e0208e066e1f26b9d24c",
+        "initial_state.bin": "560b6c0d0c96c7ba970ab1deea82e20dfbaf0867fac8315a4e2ae7edd522a093",
+        "key.bin": "fc1662a54f8883de7360e41a083eb787160e37e7a61db0fada089a3e3874dd47",
+        "lengths.bin": "67abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa450",
+        "query.bin": "d5d2c08a704432ba7b8b8463302400664fd4ba5507853303ee99ea7eedae7c80",
+        "value.bin": "8d6ea43d21de4e1fc209de10f6fd6209502e67b6347fc885973dcf6f77c07c9a"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "GDN RunSync succeeded; T=1 steps=1 inputs=7 output_bytes=4096 state_bytes=524288 total_ms=3.55938"
+      ]
+    },
+    "decode_chain": {
+      "configuration": {
+        "tokens": 1,
+        "steps": 64,
+        "seed": 92,
+        "zero_state": false,
+        "scale": 0.08838834764831845,
+        "active": null,
+        "gate": "normal"
+      },
+      "status": "passed",
+      "output": {
+        "elements": 131072,
+        "max_abs_error": 3.0517578125e-05,
+        "relative_l2_error": 5.1023109872224155e-05
+      },
+      "final_state": {
+        "elements": 262144,
+        "max_abs_error": 0.00048828125,
+        "relative_l2_error": 5.5770721942291176e-05
+      },
+      "run_sync_total_ms": 187.487,
+      "run_sync_mean_ms": 2.929484375,
+      "actual_sha256": {
+        "output.bin": "ec0487fc27af5202bf7acb2c51a102c20ddb185e8de2e07bd3b9322d64791150",
+        "final_state.bin": "edd675c3ff8be9586f1e327681b42e82a18970a666d9797f3c858d0ad31b21e2"
+      },
+      "input_sha256": {
+        "beta.bin": "1a62aea3dd0a92d5e3076e71e06b8cf59e94bb52ddfe68e17b4ce683c8ff744e",
+        "g.bin": "45dfa5b59f4a8e2a81972a9db1239ef08771a3ce51429dc55c458efddc61f091",
+        "initial_state.bin": "9f9a52e3ea8b2e53fe7b1c43b70e5c845db9e3f0019198fe92126ccdddcc0737",
+        "key.bin": "06dbaee998875d99e6fe7265246240fe58f4bd20343af628d44f53b30fa38cc3",
+        "lengths.bin": "08f4ad0becbfb03678a5490aa1184de746485136619fdc83e208096666bd8a35",
+        "query.bin": "53f31259b3c4a278fd74f4b26a3598144e747906388e5662dc481c8baf7aef2c",
+        "value.bin": "13e93bab92f3b35752979c7bf8f03ac1f73f3437abd9833278848548b68468bc"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "GDN RunSync succeeded; T=1 steps=64 inputs=7 output_bytes=262144 state_bytes=524288 total_ms=187.487"
+      ]
+    },
+    "prefill": {
+      "configuration": {
+        "tokens": 64,
+        "steps": 1,
+        "seed": 93,
+        "zero_state": false,
+        "scale": 0.08838834764831845,
+        "active": null,
+        "gate": "normal"
+      },
+      "status": "passed",
+      "output": {
+        "elements": 131072,
+        "max_abs_error": 3.0517578125e-05,
+        "relative_l2_error": 1.0585748056764293e-05
+      },
+      "final_state": {
+        "elements": 262144,
+        "max_abs_error": 0.000244140625,
+        "relative_l2_error": 5.620644511136876e-06
+      },
+      "run_sync_total_ms": 122.711,
+      "run_sync_mean_ms": 122.711,
+      "actual_sha256": {
+        "output.bin": "925da67ebbd1e67de86b4fac3adc02dc41f7adf1d95acf9c1c6bf6ac09df1446",
+        "final_state.bin": "e5c98369ce92445fad2978c35877b58c2b0c165a7c2fc646948ba8d0cbd61a5a"
+      },
+      "input_sha256": {
+        "beta.bin": "3ad4d611c695732abc08152171794c86e34a44c25c577077bb75f48dce3969f3",
+        "g.bin": "6ed5e081f7b57c1aa561dcaeabc2a6fbb5e9d53ecca36b74467859a666707103",
+        "initial_state.bin": "cd2bda8704bacaf6ddb376c2c6c6ad4934add54865d818f6f4e07850930c97fd",
+        "key.bin": "c964e3b24b0bd43b9255c7e85b71f1a78bd260dbb9c1c7a7efdcff8c42202443",
+        "lengths.bin": "c31425b44a7ed682a3356bf6820141e1584a15c43b6d6793f552e5d4621586f7",
+        "query.bin": "a46a3cf5f2b8a54c8e673e2e5e490959ee7f6d4cfb9896d564e754439b861cda",
+        "value.bin": "a0f3cd3852374cc6ac86bff0344c37e7564237406289173397cbbf0c3c53f097"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "GDN RunSync succeeded; T=64 steps=1 inputs=7 output_bytes=262144 state_bytes=524288 total_ms=122.711"
+      ]
+    },
+    "prefill_chain": {
+      "configuration": {
+        "tokens": 64,
+        "steps": 2,
+        "seed": 94,
+        "zero_state": false,
+        "scale": 0.08838834764831845,
+        "active": null,
+        "gate": "normal"
+      },
+      "status": "passed",
+      "output": {
+        "elements": 262144,
+        "max_abs_error": 3.0517578125e-05,
+        "relative_l2_error": 1.0321279269246505e-05
+      },
+      "final_state": {
+        "elements": 262144,
+        "max_abs_error": 0.000244140625,
+        "relative_l2_error": 5.541838499377599e-06
+      },
+      "run_sync_total_ms": 245.43,
+      "run_sync_mean_ms": 122.715,
+      "actual_sha256": {
+        "output.bin": "7d3f07ea15c20c723f4067cb344cb7000978cebb1ebde113781d7692ea1367fe",
+        "final_state.bin": "e1d8a89d8e356e8094410f35460f707a0f1b9786fd943f8804cab606ec36eefe"
+      },
+      "input_sha256": {
+        "beta.bin": "2ed849d41c26e17ee1e8a5b374b839bacfc0d2dd0bdf52f8b3374d8c63e2fbf4",
+        "g.bin": "fc1a025e68f1bf97197334b444ae24228a7fc0ae6fbac24243c6b470a8a009cc",
+        "initial_state.bin": "1b24d7c3b7fb40f62b55ee6eb081f26b612feb76309e0fd4f68f79a0dd117ab4",
+        "key.bin": "2741eaddca5b942d22d72038314b9df2e1acb85c7148d886e6ef1147204143bf",
+        "lengths.bin": "d8a162db4b52873aa8bee8c7bda17ad1e10b8233d0640427722f394ec172caf3",
+        "query.bin": "ca74cc490805b0a92028c9f43a959a396e4dca651ddfda62e1bfc4d966498357",
+        "value.bin": "0e4a2b3d6d23651f62c1369f3729820b28c746b753f50a0363a09f39abd589db"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "GDN RunSync succeeded; T=64 steps=2 inputs=7 output_bytes=524288 state_bytes=524288 total_ms=245.43"
+      ]
+    },
+    "prefill_short": {
+      "configuration": {
+        "tokens": 64,
+        "steps": 1,
+        "seed": 95,
+        "zero_state": false,
+        "scale": 0.08838834764831845,
+        "active": 37,
+        "gate": "normal"
+      },
+      "status": "passed",
+      "output": {
+        "elements": 131072,
+        "max_abs_error": 3.0517578125e-05,
+        "relative_l2_error": 1.3351884989051905e-05
+      },
+      "final_state": {
+        "elements": 262144,
+        "max_abs_error": 0.0001220703125,
+        "relative_l2_error": 4.9916435078821655e-06
+      },
+      "run_sync_total_ms": 72.8144,
+      "run_sync_mean_ms": 72.8144,
+      "actual_sha256": {
+        "output.bin": "e9d04901665be58d981e8b54cc4df278f3bd258063ea146365b5bd64b72ca313",
+        "final_state.bin": "9763c6122d9b295927425496119ecb52c022f0e9af2210504051a0ed9ef5ebfe"
+      },
+      "input_sha256": {
+        "beta.bin": "bc8e4d6b18cd92262587c974fb19469bc11c99f54153680c9a264662f0015d6d",
+        "g.bin": "ddd84069bb7b5d51e6677dccefbaaf0ac2c9037153723d9a10aed8eb4cceb420",
+        "initial_state.bin": "daf2203bfd03873e9b5555e311858f03596d532d51c57687e4c4c1d5381ecbea",
+        "key.bin": "2bc7a7779b233b982bb88e4d431ab389fea15ebed0d2bd36eea7ef4879fd1237",
+        "lengths.bin": "dcd1430b981b4550707e196a4954598d6bd8a4f078fd0ab883eb9e857242811d",
+        "query.bin": "b6b7b98140f81031f925cd056f2f4f475bff4acf408c7c578d4dbb7f5e64eb35",
+        "value.bin": "27d075879f579b2ae7e07c0dac3c7cee8a498c29ac088f3e39effad870b77cac"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "GDN RunSync succeeded; T=64 steps=1 inputs=7 output_bytes=262144 state_bytes=524288 total_ms=72.8144"
+      ]
+    },
+    "empty": {
+      "configuration": {
+        "tokens": 1,
+        "steps": 1,
+        "seed": 96,
+        "zero_state": false,
+        "scale": 0.08838834764831845,
+        "active": 0,
+        "gate": "normal"
+      },
+      "status": "passed",
+      "output": {
+        "elements": 2048,
+        "max_abs_error": 0.0,
+        "relative_l2_error": 0.0
+      },
+      "final_state": {
+        "elements": 262144,
+        "max_abs_error": 0.0,
+        "relative_l2_error": 0.0
+      },
+      "run_sync_total_ms": 1.77781,
+      "run_sync_mean_ms": 1.77781,
+      "actual_sha256": {
+        "output.bin": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+        "final_state.bin": "acc7898c9b197f970a6ab0c7f5e304921d266419cd9e6036779d200b4d0dc9b8"
+      },
+      "input_sha256": {
+        "beta.bin": "1610debde7a6ad5c881db97ba9d2960d7db6c0c2512b03cda7ffc681c3270c61",
+        "g.bin": "82bb038892e410ac066be6c897273c13ee52b4d0e879060d72465d552d6ebf04",
+        "initial_state.bin": "acc7898c9b197f970a6ab0c7f5e304921d266419cd9e6036779d200b4d0dc9b8",
+        "key.bin": "a82fbd447079d85584fadf8105037cc31904c1db3448986dee5acd9c2832f633",
+        "lengths.bin": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+        "query.bin": "72982123be64ad9b4acf73e04613a0e97fca8408de52a19359f4e5e2f4daab77",
+        "value.bin": "dfb8938956aad9f8d63496dd7f2603619c2e7f3eba8c2f54f7ebeb6d65284085"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "GDN RunSync succeeded; T=1 steps=1 inputs=7 output_bytes=4096 state_bytes=524288 total_ms=1.77781"
+      ]
+    },
+    "zero_scale": {
+      "configuration": {
+        "tokens": 1,
+        "steps": 1,
+        "seed": 97,
+        "zero_state": false,
+        "scale": 0.0,
+        "active": null,
+        "gate": "normal"
+      },
+      "status": "passed",
+      "output": {
+        "elements": 2048,
+        "max_abs_error": 0.0,
+        "relative_l2_error": 0.0
+      },
+      "final_state": {
+        "elements": 262144,
+        "max_abs_error": 6.103515625e-05,
+        "relative_l2_error": 1.1527997421511468e-06
+      },
+      "run_sync_total_ms": 3.59078,
+      "run_sync_mean_ms": 3.59078,
+      "actual_sha256": {
+        "output.bin": "ad7facb2586fc6e966c004d7d1d16b024f5805ff7cb47c7a85dabd8b48892ca7",
+        "final_state.bin": "18b045060cdaabfc666991863378755eb1c460abdbf95787439883abd80aa6f2"
+      },
+      "input_sha256": {
+        "beta.bin": "2ff87844752c44f3c7f1df432cdd2ab4c9071c3ef3957eb4733aa4afcb58780e",
+        "g.bin": "380191e358649aed4b049efcfdbb06bd3dca88da69051ad7c4d5dbc89031e5fa",
+        "initial_state.bin": "ca1d6e773576d3690d9fc031acaaeec63aa7a18e90382a05ddc8e14f10adf8bb",
+        "key.bin": "678f11edbe39d37e227f80bb0a986d666177b54a00747cdfe315659ca28c2458",
+        "lengths.bin": "67abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa450",
+        "query.bin": "7b51e83b398184753907595015139ee3f6954f82433533ae9291c55e9fd229cf",
+        "value.bin": "9d2a5e015cae072cf04d3d2304ef3b38de179a5d63828e238d527a36a188f9d9"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "GDN RunSync succeeded; T=1 steps=1 inputs=7 output_bytes=4096 state_bytes=524288 total_ms=3.59078"
+      ]
+    },
+    "no_g": {
+      "configuration": {
+        "tokens": 1,
+        "steps": 1,
+        "seed": 98,
+        "zero_state": false,
+        "scale": 0.08838834764831845,
+        "active": null,
+        "gate": "none"
+      },
+      "status": "passed",
+      "output": {
+        "elements": 2048,
+        "max_abs_error": 0.0,
+        "relative_l2_error": 0.0
+      },
+      "final_state": {
+        "elements": 262144,
+        "max_abs_error": 3.0517578125e-05,
+        "relative_l2_error": 7.547589938853378e-07
+      },
+      "run_sync_total_ms": 3.43047,
+      "run_sync_mean_ms": 3.43047,
+      "actual_sha256": {
+        "output.bin": "9f48f080cb99d75f3f3c42fa868fb2f08f632819eeab4f5c19e77b7b7aef81fe",
+        "final_state.bin": "87ee96e7ad65e3c6f9a2fc106a508be0ee31a8c362f1e37d9022361d9aba80f7"
+      },
+      "input_sha256": {
+        "beta.bin": "59f8201521adc08928b6b1ff7cf8770f40898d8ffbeef016443cf893a7cba654",
+        "g.bin": "f5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+        "initial_state.bin": "72cc397930f0b11a4a868283c77d7c139416bf0f698ca54991483b835d793c54",
+        "key.bin": "894842c0d15a5b2e50ebd9c921766f0ccda85f682122ecf39a0ab48a44b1d642",
+        "lengths.bin": "67abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa450",
+        "query.bin": "e11fae6a2c60386caad85d5e362cb0b8d76cedfbe8b73ae701885c80cde2de94",
+        "value.bin": "511c786a45c84c2d24587a9e4ac01c35efc5fe8576463de80c13b274dbe7cb5d"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "GDN RunSync succeeded; T=1 steps=1 inputs=6 output_bytes=4096 state_bytes=524288 total_ms=3.43047"
+      ]
+    },
+    "gate_extremes": {
+      "configuration": {
+        "tokens": 1,
+        "steps": 1,
+        "seed": 99,
+        "zero_state": false,
+        "scale": 0.08838834764831845,
+        "active": null,
+        "gate": "extreme"
+      },
+      "status": "passed",
+      "output": {
+        "elements": 2048,
+        "max_abs_error": 5.960464477539063e-08,
+        "relative_l2_error": 1.8955364039947188e-07
+      },
+      "final_state": {
+        "elements": 262144,
+        "max_abs_error": 0.0,
+        "relative_l2_error": 0.0
+      },
+      "run_sync_total_ms": 3.39953,
+      "run_sync_mean_ms": 3.39953,
+      "actual_sha256": {
+        "output.bin": "a8d8f79d6063b92d088c7b7e78806d4b54631981e7dcafd0ee20f260e0b294c4",
+        "final_state.bin": "1eb4a14cef955f39cb0fe47ccc9bd9115e3abfd8e616861af4cf092bcd6100bb"
+      },
+      "input_sha256": {
+        "beta.bin": "2b710973e170cb19afd6b52ff2ced0bc6ead3d7fd82abe83592687b72413e0e5",
+        "g.bin": "c22bf44373ee3894beafd969bb6a1f36b0e3666772e0b758d98de795b55c54d0",
+        "initial_state.bin": "107ba7d2f4b81af187da7ba11d7563aa69ffa55663173d831893814e72e4224a",
+        "key.bin": "20547f49164d34939a5ce94db41fff8cdd581990ae8978e1255bb23163e9c09c",
+        "lengths.bin": "67abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa450",
+        "query.bin": "5605043a9cbd47320d7479ed00bf50dedf91a5b6c7580af2a31c00039d18c438",
+        "value.bin": "f0dc2bc0da15add892f23708c5f0dd9f390635dbf4aca1bfc3bb697e872ebe5e"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "GDN RunSync succeeded; T=1 steps=1 inputs=7 output_bytes=4096 state_bytes=524288 total_ms=3.39953"
+      ]
+    },
+    "prefill_decode": {
+      "configuration": {
+        "tokens": 1,
+        "steps": 1,
+        "seed": 100,
+        "zero_state": false,
+        "scale": 0.08838834764831845,
+        "active": null,
+        "gate": "normal"
+      },
+      "status": "passed",
+      "output": {
+        "elements": 2048,
+        "max_abs_error": 3.814697265625e-06,
+        "relative_l2_error": 1.1015113391349262e-05
+      },
+      "final_state": {
+        "elements": 262144,
+        "max_abs_error": 0.000244140625,
+        "relative_l2_error": 7.243812819071675e-06
+      },
+      "run_sync_total_ms": 3.5075,
+      "run_sync_mean_ms": 3.5075,
+      "actual_sha256": {
+        "output.bin": "dfbd6541bb60c9787cc8c1a53d01bf0d12666d713098a2fac270bfd0b6d698ba",
+        "final_state.bin": "0b26996920731df64b80cb57f3e4241a4f6df6a987aa4c98c1a4e635deb814c4"
+      },
+      "input_sha256": {
+        "beta.bin": "7fce0fd3d8e4e642de84354c748954b8db6275e789d4ab4f1eab3672a38ed706",
+        "g.bin": "90510faa026299b16deff382b4c98d66e92b17a6ee864dcb60ce1a9bca675930",
+        "initial_state.bin": "8fff9cbe1dde775abb5001be51245cacb815561b161ecd1bd3134d6cac1b1839",
+        "key.bin": "a330213e0309f73f432e8c8a4b8bbfc93b47196b6d3d9d52217711ed3aa9a725",
+        "lengths.bin": "67abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa450",
+        "query.bin": "69c523825dcf3c0079b729868e380e04c558016c3ae66085b87f4645832d1a68",
+        "value.bin": "8b02b8e76ae9c2fb4340017414e981a6f0ba3d670df326658c384ff9ddcdd348"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "GDN RunSync succeeded; T=1 steps=1 inputs=7 output_bytes=4096 state_bytes=524288 total_ms=3.5075"
+      ],
+      "state_override": "prefill/final_state.bin from the actual device run (not the CPU fixture)"
+    }
+  },
+  "cpu_tests": {
+    "passed": 13,
+    "command": "python -m unittest discover -s tests/python/operators/x90 -p 'test_*.py' -v"
+  },
+  "add_shared_nnrt_regression": {
+    "status": "passed on device",
+    "elements": 16384,
+    "max_abs_error": 0.0,
+    "mismatches": 0
+  },
+  "timing_scope": "RunSync only, includes first execution; not a warmed performance benchmark",
+  "prefill_algorithm": "sequential recurrent baseline, not optimized chunk-parallel kernel",
+  "converter_integration": "same existing GE node/input order/scale_value; load custom OPP per compilation process",
+  "full_model_validation": "not run; four simple operator converter replacements remain pending",
+  "raw_artifacts_local": "examples/x90_operators/artifacts/gated_delta_rule/runs/results-final",
+  "source_sha256": {
+    "operators/x90/gated_delta_rule/op_host/chunk_gated_delta_rule.cpp": "84c4a717cdeb90602a75e43d04eaa8cb9be591fb6a0a9cc6a9db91c1c6593006",
+    "operators/x90/gated_delta_rule/op_host/gdn_tiling.h": "d02660815a3c5e1f699e4832de854bf6832978c6136a262ba6d9d37dfb5b2a09",
+    "operators/x90/gated_delta_rule/op_kernel/chunk_gated_delta_rule.cpp": "6ab7692b4e235a437841cc6ded5297f20caae7a3bd76e9d2109d4e4af20a0d0f",
+    "examples/x90_operators/gated_delta_rule/run_gdn.cpp": "ad1b421173714bf006a6d24bb8b50ae3df2c4482536dc8fa230923a081089405",
+    "examples/x90_operators/common/nnrt_runtime.h": "c7d687ceb90830fba37926a1c5e48601c22c47d8d8af0015af9665e9c4048aac"
+  }
+}

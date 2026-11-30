@@ -5,6 +5,8 @@
 | 目录 | 内容 |
 | --- | --- |
 | [add/](add/README.md) | 已验证的 GE 图编译、OHOS 执行器、输入生成、精度校验及部署步骤 |
+| [gated_delta_rule/](gated_delta_rule/README.md) | GDN decode/prefill 编译、状态链和边界验收 |
+| `common/` | Add/GDN 共享的 NNRT 加载、张量检查及资源管理 |
 | [reports/](reports/README.md) | 按日期保存的验收摘要，可纳入版本控制 |
 | `artifacts/<op>/` | 编译目录、部署包、原始真机输出及日志，由 Git 忽略 |
 

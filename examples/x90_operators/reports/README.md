@@ -1,6 +1,7 @@
 # 验收摘要
 
 - [2026-11-30.json](2026-11-30.json)：Add OMC 构建及 X90 真机精度验收，同时记录最初的 CPU 标杆验证。
+- [2026-11-30-gdn.json](2026-11-30-gdn.json)：GDN decode/prefill 的 11 组真机验证、Host 负向检查、13 项 CPU 测试及共享 NNRT 的 Add 真机回归。
 
 此目录仅存放可入库的小型摘要。模型、执行器、输入输出、日志和截图位于 `../artifacts/<op>/`，由 Git 忽略；报告中的 `raw_artifacts_local` 相对于仓库根目录。
 
