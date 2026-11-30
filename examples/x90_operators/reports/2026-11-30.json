@@ -1,0 +1,67 @@
+{
+  "date": "2026-11-30",
+  "baseline": "f57cfb2d25e66c471772287b7b6914d6751a7005",
+  "target": "KirinX90",
+  "cann_version": "9.3.0 mobile-station",
+  "add": {
+    "shape": [8, 2048],
+    "dtype": "float16",
+    "host_build": "passed",
+    "source_package": "passed",
+    "ge_omc_compile": "passed",
+    "clean_directory_reproduction": "passed",
+    "initial_omc_bytes": 24570,
+    "initial_omc_sha256": "7be8ea948e374dba7c969fb0a01997552af98763980f8558dde7fd3fb8afc397",
+    "device_runner_cross_compile": "passed (-Wall -Wextra -Werror)",
+    "output_verifier_test": "passed: corruption, nonfinite values and truncation are rejected",
+    "device_execution": "passed",
+    "device_precision": "passed: exact FP16 equality",
+    "device_acceptance": {
+      "launch_environment": "HiShell (com.huawei.hmos.hishell), signed ELF, static C++ runtime",
+      "runner_libraries": "libhiai_foundation.so before libneural_network_core.so; RTLD_LAZY | RTLD_GLOBAL",
+      "nnrt_device_name": "HIAI_F",
+      "nnrt_device_type": 3,
+      "nnrt_device_type_name": "OH_NN_ACCELERATOR",
+      "cpu_fallback": false,
+      "run_exit": 0,
+      "output_bytes": 32768,
+      "elements": 16384,
+      "max_abs_error": 0.0,
+      "mismatches": 0,
+      "seed": 90,
+      "input_distribution": "numpy default_rng uniform(-4,4), cast to FP16",
+      "oracle": "FP32 addition of FP16 inputs, rounded to FP16",
+      "device_and_local_sha256_match": true,
+      "sha256": {
+        "x90_add.omc": "7be8ea948e374dba7c969fb0a01997552af98763980f8558dde7fd3fb8afc397",
+        "x.bin": "f236a23e3c9fcb5aef28063ffff142bf745c4c8954801ff0d0ef9b69cbf36387",
+        "y.bin": "380839ff0d95d49cbe7d486ee569c358d3cd08fb22be46b95806f6826d95f16e",
+        "output.bin": "7b8419f27fbd8151645830280dcd60263c58c5e6ba5a7134032f0199ea4bd945",
+        "expected.bin": "7b8419f27fbd8151645830280dcd60263c58c5e6ba5a7134032f0199ea4bd945"
+      },
+      "runtime_log": [
+        "NNRT devices=1",
+        "NNRT device id=8987859593747354028 name=HIAI_F type=3",
+        "X90Add RunSync succeeded; output bytes=32768"
+      ],
+      "raw_artifacts_local": "examples/x90_operators/artifacts/add/runs/device-20261130/",
+      "direct_hdc_launch": "Operation not permitted; execution completed in HiShell",
+      "performance": "not measured",
+      "other_shapes": "not run"
+    }
+  },
+  "cpu_reference": {
+    "tests": 8,
+    "status": "passed",
+    "seed": 90,
+    "gdn_fp16_decode_steps": 64,
+    "max_output_absolute_error": 0.000030517578125,
+    "max_state_absolute_error": 0.00048828125,
+    "max_output_relative_l2_error": 0.0000879869912751019,
+    "max_state_relative_l2_error": 0.000043832962546730414,
+    "oracle": "repository torch_recurrent_gated_delta_rule with FP16 state rounding after each step"
+  },
+  "production_converter_decompositions": "not integrated",
+  "gdn_x90_kernel": "not implemented",
+  "full_model_validation": "not run"
+}

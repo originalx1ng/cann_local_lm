@@ -24,7 +24,7 @@ Thank you for your interest in the CANN-LM project! You are welcome to contribut
 4. **Pass unit tests** (mandatory before submission):
    ```bash
    # Python tests (converter venv + TORCH_DEVICE_BACKEND_AUTOLOAD=0)
-   TORCH_DEVICE_BACKEND_AUTOLOAD=0 <venv_python> -m pytest tests/python/llm_models/ tests/python/converter/ tests/python/dopt_lm/ -q
+   TORCH_DEVICE_BACKEND_AUTOLOAD=0 <venv_python> -m pytest tests/python/llm_models/ tests/python/converter/ tests/python/dopt_lm/ tests/python/operators/ -q
 
    # C++ tests (real CANN env, ASAN)
    bash scripts/build.sh cpp --asan && ctest --test-dir build --output-on-failure

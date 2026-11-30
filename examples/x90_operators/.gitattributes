@@ -1,0 +1,2 @@
+# Keep shell entry points executable by Linux/HiShell after Windows checkout.
+*.sh text eol=lf

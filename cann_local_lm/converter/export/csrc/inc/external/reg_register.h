@@ -16,16 +16,18 @@ namespace ge {
 // ChunkGatedDeltaRule: qwen3.5 线性注意力融合算子
 // (cann_local_lm::chunk_gated_delta_rule -> ge.ChunkGatedDeltaRule)
 // CANN 库无此算子, 必须在此注册才能编译 qwen3.5 模型。
+// FP16 covers the KirinX90 export ABI. This declaration does not supply an
+// X90 kernel; the matching OPP implementation must be installed separately.
 REG_OP(ChunkGatedDeltaRule)
-    .INPUT(query, TensorType({DT_BF16}))
-    .INPUT(key, TensorType({DT_BF16}))
-    .INPUT(value, TensorType({DT_BF16}))
-    .INPUT(beta, TensorType({DT_BF16}))
-    .INPUT(initial_state, TensorType({DT_BF16}))
+    .INPUT(query, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(key, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(value, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(beta, TensorType({DT_FLOAT16, DT_BF16}))
+    .INPUT(initial_state, TensorType({DT_FLOAT16, DT_BF16}))
     .INPUT(actual_seq_lengths, TensorType({DT_INT32}))
     .OPTIONAL_INPUT(g, TensorType({DT_FLOAT}))
-    .OUTPUT(out, TensorType({DT_BF16}))
-    .OUTPUT(final_state, TensorType({DT_BF16}))
+    .OUTPUT(out, TensorType({DT_FLOAT16, DT_BF16}))
+    .OUTPUT(final_state, TensorType({DT_FLOAT16, DT_BF16}))
     .ATTR(scale_value, Float, 1.0f)
     .OP_END_FACTORY_REG(ChunkGatedDeltaRule)
 
