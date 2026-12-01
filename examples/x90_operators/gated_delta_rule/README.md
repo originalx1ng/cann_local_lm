@@ -69,7 +69,7 @@ python examples/x90_operators/gated_delta_rule/data.py --directory examples/x90_
 
 校验器同时检查输出/state 的字节数、有限性和数值误差；要求输出 `atol=1e-4`、state `atol=1e-3`、二者 `rtol=2e-3` 且相对 L2 误差不超过 `1e-3`。所有期望为零的输出及 inactive token 必须精确为零。标杆使用仓内 recurrent 实现，并在每次调用边界回写 FP16 state。
 
-## 11 组验收
+## 验收用例
 
 | 用例 | 验证点 |
 | --- | --- |
@@ -79,10 +79,13 @@ python examples/x90_operators/gated_delta_rule/data.py --directory examples/x90_
 | prefill_short / empty | L=37 和 L=0，padding 输出及最终状态 |
 | zero_scale / no_g / gate_extremes | 显式 scale、可选输入、g=-80/-10/0、beta=0/1 |
 | prefill_decode | 将真机 prefill 最终状态直接交给 decode |
+| prefill_varying_lengths | 同一执行器依次处理长度 64、17、0、1、53，连续回传 FP16 state |
 
-11 组均通过；当前最高输出误差 `3.05e-5`、最高 state 误差 `4.88e-4`。最终回归记录的 64 次 decode 总 `RunSync` 时间约 187.5 ms（均值 2.93 ms），单个 64-token prefill 约 122.7 ms。这些是带首次执行的验收计时，未做预热或系统性性能基准；当前 prefill 是逐 token 递推版本。共享 NNRT 代码对应的 Add 真机回归也通过，16384 个元素全部一致。
+2026-11-30 的 11 组均通过；当时最高输出误差 `3.05e-5`、最高 state 误差 `4.88e-4`。该次回归记录的 64 次 decode 总 `RunSync` 时间约 187.5 ms（均值 2.93 ms），单个 64-token prefill 约 122.7 ms。这些是带首次执行的验收计时，未做预热或系统性性能基准；当前 prefill 是逐 token 递推版本。共享 NNRT 代码对应的 Add 真机回归也通过，16384 个元素全部一致。
 
-完整 Qwen3.5 模型及生成结果尚未验证。
+上述单算子验收不代表完整 Qwen3.5 模型及生成结果通过。
+
+2026-12-01 增加变化长度回归，12 组真机输出和状态均通过精度检查。内核在标量读取有效长度前刷新 DCache，避免复用 GM 地址时读到先前调用的长度。整图生成的最新进度见 [Qwen3.5 验证目录](../../x90_models/qwen3_5/README.md)。
 
 ## Converter 接入
 

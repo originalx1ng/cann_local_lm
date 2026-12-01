@@ -606,6 +606,8 @@ Gemma-4 重叠（详见 §4.1，此处只列差异）。
 
 ### 5.5 平台差异速查（Qwen3.5）
 
+`chunk_gated_delta_rule` 的 CPU 参考实现遵守每个固定长度 batch 段的 `actual_seq_lengths`：有效前缀之外的 q/k/v、beta 和 g 归零，使补齐步骤成为恒等状态更新，输出为零。该长度由导出 wrapper 的 `output_pos+1` 传入，避免短 prefill 与下一步 decode 之间丢失状态；X90 kernel 已支持这一长度输入。对应的动态导出与状态连续性测试为 `test_qwen3_5_partial_prefill.py`。
+
 | 平台 | `npu_chunk_gated_delta_rule` | fp8/mxfp8 量化 | `npu_mm_all_reduce_base` | MoE MC2 |
 |------|------------------------------|----------------|---------------------------|---------|
 | **950**（Atlas 950） | ❌ 走纯 torch prefill | ✅ 支持 | ✅ 支持 | group_type=0/3 |

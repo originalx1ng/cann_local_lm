@@ -6,9 +6,10 @@ qwen3_5 的特殊之处：
 - 有 delta_cache (线性注意力的 recurrent state)
 - forward 接受 use_cache 参数
 
-轻量版处理策略：
+状态处理：
 - 将外部传入的 list[(k,v)] 转换为 SimpleKVCache 再传给模型
-- delta_cache 传 None（后续再支持线性注意力 cache）
+- delta_states 显式传入并输出每个线性层的卷积和 recurrent state
+- output_pos + 1 给出本块有效长度，补齐部分不推进线性状态
 - 展平 SimpleKVCache 返回值为 [k_0, v_0, k_1, v_1, ...]
 - KV cache 层索引通过 config.layer_types 映射 (full_attention 层不是连续的)
 """
@@ -88,6 +89,21 @@ class Qwen3_5ExportWrapper(ExportWrapper):
         ]
         return (conv_flat, rec_flat)
 
+    def export_input_name_map(self) -> dict[str, str]:
+        """Use physical layer IDs and the engine's state-slot names in OMC.
+
+        torch.export flattens the compact Python lists using ordinal indices;
+        those indices are different from layer IDs in this hybrid model.
+        """
+        names = {}
+        for ordinal, layer in enumerate(self._get_full_attn_layer_indices()):
+            for kind in (0, 1):
+                names[f"past_key_values_{ordinal}_{kind}"] = f"past_key_values_{layer}_{kind}"
+        for ordinal, layer in enumerate(self._linear_layer_indices()):
+            names[f"delta_states_0_{ordinal}"] = f"conv_state_in_layer_{layer}"
+            names[f"delta_states_1_{ordinal}"] = f"rstate_in_layer_{layer}"
+        return names
+
     def get_sample_inputs(
         self,
         seq_len: int = 128,
@@ -123,6 +139,7 @@ class Qwen3_5ExportWrapper(ExportWrapper):
         embeddings: torch.Tensor | None = None,
         per_layer_token_identity: torch.Tensor | None = None,
         delta_states: tuple[list[torch.Tensor], list[torch.Tensor]] | None = None,
+        output_pos: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, list[torch.Tensor], list[torch.Tensor]]:
         cache = SimpleKVCache()
         if past_key_values is not None:
@@ -141,6 +158,11 @@ class Qwen3_5ExportWrapper(ExportWrapper):
             "labels": None,
             "use_cache": True,
             "new_kv_cache_pos": new_kv_cache_pos,
+            # Host supplies the last real row within this block, including the
+            # final partial prefill block. Padding must not advance GDN state.
+            "actual_seq_lengths": None if output_pos is None else torch.cat(
+                [output_pos + 1] * self.batch
+            ),
         }
         # qwen3_5 无 PLE: embeddings 提供时走纯 embeddings (inputs_embeds), 不传 input_ids
         # → model forward `if inputs_embeds is None` 跳过 embed_tokens 查表, input_ids 不入图。

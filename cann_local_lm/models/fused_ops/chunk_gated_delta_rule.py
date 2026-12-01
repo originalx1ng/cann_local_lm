@@ -91,7 +91,8 @@ def _chunk_gated_delta_rule_cpu(
         torch_chunk_gated_delta_rule,
     )
 
-    # THD (T,N,D) -> BSHD (B,seq,N,D): T=B*seq, 从 actual_seq_lengths 推 B
+    # THD (T,N,D) -> BSHD (B,seq,N,D): T=B*allocated_seq; lengths give
+    # the valid prefix in each fixed-size batch segment, not packed offsets.
     b = actual_seq_lengths.shape[0] if actual_seq_lengths is not None else 1
     t = query.shape[0]
     seq = t // b
@@ -100,6 +101,20 @@ def _chunk_gated_delta_rule_cpu(
     v_bshd = value.reshape(b, seq, value.shape[1], value.shape[2])
     beta_bshd = beta.reshape(b, seq, beta.shape[1]) if beta is not None else None
     g_bshd = g.reshape(b, seq, g.shape[1]) if g is not None else None
+    if actual_seq_lengths is not None:
+        if torch.any(actual_seq_lengths < 0) or torch.any(actual_seq_lengths > seq):
+            raise ValueError("actual_seq_lengths must be within the padded sequence")
+        valid = torch.arange(seq, device=query.device)[None, :] < actual_seq_lengths[:, None]
+        # A padded step is the identity state transition: decay=1, update=0.
+        # Masking before the chunked reference also prevents padded data from
+        # entering its triangular products.
+        q_bshd = q_bshd.masked_fill(~valid[..., None, None], 0)
+        k_bshd = k_bshd.masked_fill(~valid[..., None, None], 0)
+        v_bshd = v_bshd.masked_fill(~valid[..., None, None], 0)
+        if beta_bshd is not None:
+            beta_bshd = beta_bshd.masked_fill(~valid[..., None], 0)
+        if g_bshd is not None:
+            g_bshd = g_bshd.masked_fill(~valid[..., None], 0)
     # initial_state NPU (B,Nv,Dv,Dk) -> torch_chunk (B,Nv,Dk,Dv)
     init_bshd = initial_state.transpose(-1, -2)
 

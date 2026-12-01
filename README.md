@@ -4,6 +4,7 @@
 
 ## 🔥 Latest News
 
+- [2026/12，本分支] Qwen3.5-0.8B 已完成 KirinX90 文本生成的功能验证。新仓库运行步骤见 [Qwen3.5 Quickstart](examples/x90_models/qwen3_5/QUICKSTART.md)，已知稳定性问题及真机结果见 [验收说明](examples/x90_models/qwen3_5/README.md)。
 - [2026/10] converter当前能力：HuggingFace模型 → epair导出（torch.export + FX→GE转换 + 权重分离），支持W4A8量化（GPTQ离线 + 运行时激活动态量化）。引擎当前能力：三层推理引擎架构，支持KV Cache管理、异步流式推理、多轮续接、请求取消，适配Kirin平台，提供C++ API以及python API入口。
 
 ## 🚀 概述

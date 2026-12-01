@@ -40,6 +40,8 @@ class GdnKernel {
 
   __aicore__ inline void Run() {
     // B=1. The runtime contract requires 0 <= length <= tokens.
+    // The host/preceding graph can overwrite a reused sequence-length buffer.
+    DataCacheCleanAndInvalid<int32_t, CacheLine::ENTIRE_DATA_CACHE>(lengths_);
     const int32_t active = lengths_.GetValue(0);
     for (uint32_t row_start = 0; row_start < kDim; row_start += kRows) {
       const uint32_t state_offset = (head_ * kDim + row_start) * kDim;

@@ -30,6 +30,12 @@ class Kernel {
   }
 
   __aicore__ inline void Run() {
+    if constexpr (Kind == 2 || Kind == 3) {
+      // GetValue uses the scalar DCache. GE reuses GM buffers between
+      // operators; preceding DMA/vector writes do not invalidate that cache.
+      // Refresh before any scalar reads of x, weight or bias in this kernel.
+      DataCacheCleanAndInvalid<T, CacheLine::ENTIRE_DATA_CACHE>(x_);
+    }
     if constexpr (Kind == 2) {
       Normalize();
     } else {

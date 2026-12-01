@@ -61,6 +61,60 @@ def _assert_externalized_not_lifted(ep, names: list[str]) -> None:
         )
 
 
+def _rename_runtime_inputs(ep, wrapper) -> None:
+    """Apply a model's runtime I/O contract to an ExportedProgram."""
+    from torch.export.graph_signature import InputKind, TensorArgument
+
+    rename = getattr(wrapper, "export_input_name_map", lambda: {})()
+    if not rename:
+        return
+    inputs = {spec.arg.name for spec in ep.graph_signature.input_specs
+              if spec.kind == InputKind.USER_INPUT and isinstance(spec.arg, TensorArgument)}
+    if not rename.keys() <= inputs:
+        raise ValueError(f"Runtime input mapping refers to missing inputs: {rename.keys() - inputs}")
+    all_names = [rename.get(node.name, node.name) for node in ep.graph.nodes]
+    if len(all_names) != len(set(all_names)):
+        raise ValueError("Runtime input mapping would create duplicate graph names")
+    # Resolve every name from the original mapping in one pass: compact KV
+    # indices may overlap physical layer IDs (e.g. old 0 -> 3 and old 3 -> 15).
+    for node in ep.graph.nodes:
+        if node.op == "placeholder" and node.name in rename:
+            node.name = rename[node.name]
+            node.target = node.name
+    for spec in ep.graph_signature.input_specs + ep.graph_signature.output_specs:
+        if isinstance(spec.arg, TensorArgument):
+            spec.arg.name = rename.get(spec.arg.name, spec.arg.name)
+        if isinstance(spec.target, str):
+            spec.target = rename.get(spec.target, spec.target)
+    ep.graph.lint()
+    ep.graph_module.recompile()
+    ep.validate()
+
+
+def _rename_epair_runtime_inputs(contents, wrapper) -> None:
+    # TorchAir decomposition can restore names from the original call spec.
+    # Rename after that stage, including serialized tensor keys and GE links.
+    rename = getattr(wrapper, "export_input_name_map", lambda: {})()
+    if not rename:
+        return
+    _rename_runtime_inputs(contents.ep, wrapper)
+
+    def visit(value):
+        if isinstance(value, dict):
+            return {visit(key): visit(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [visit(item) for item in value]
+        if isinstance(value, str):
+            if value in rename:
+                return rename[value]
+            name, separator, port = value.partition(":")
+            if separator and name in rename and port.isdecimal():
+                return f"{rename[name]}:{port}"
+        return value
+
+    contents.ep_json = visit(contents.ep_json)
+
+
 def save_epair(
     artifact: ModelArtifact,
     output_dir: str | Path,
@@ -131,6 +185,7 @@ def save_epair(
     config.whitelist_decompositions.update(_EXTRA_DECOMPOSITION_OPS)
     with lite_export_context(lite_config):
         epair = torch_delegate.export_to_epair(ep, config)
+    _rename_epair_runtime_inputs(epair, wrapper)
 
     # C++ skips _assert_tensor_metadata nodes and as_none constant_inputs; no Python-side ep_json strip needed.
 
@@ -263,11 +318,13 @@ def save_epair_prefill_decode(
     config = EpairConfig(whitelist_decompositions=whitelist_decompositions)
     with lite_export_context(lite_config):
         prefill_epair = torch_delegate.export_to_epair(prefill_ep, config)
+    _rename_epair_runtime_inputs(prefill_epair, wrapper)
     del prefill_ep
 
     decode_ep = torch.export.export(wrapper, decode_sample, strict=False)
     with lite_export_context(lite_config):
         decode_epair = torch_delegate.export_to_epair(decode_ep, config)
+    _rename_epair_runtime_inputs(decode_epair, wrapper)
 
     # Release model memory (OOM guard); epair.ep holds an independent ExportedProgram ref.
     del decode_ep, wrapper

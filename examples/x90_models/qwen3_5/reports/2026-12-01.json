@@ -1,0 +1,1233 @@
+{
+  "date": "2026-12-01",
+  "model": "Qwen/Qwen3.5-0.8B",
+  "base_commit": "93f0e5a2659bf292882c952ae1543e85b11d965f",
+  "status": "functional_smoke_passed; intermittent_stale_logits_unresolved",
+  "baseline": {
+    "runtime": "native-v4",
+    "passed": false,
+    "cases": {
+      "full64": {
+        "exit": 0,
+        "sync_success": true,
+        "async_success": true,
+        "tokenizer_match": true,
+        "finite": true,
+        "tokens_match": false,
+        "async_matches_sync": true,
+        "repeat_logits_max_abs": 0.0,
+        "first_token": 760,
+        "cpu_first_token": 40,
+        "first_logits_cosine": 0.6205878257751465
+      },
+      "short": {
+        "exit": 0,
+        "sync_success": true,
+        "async_success": true,
+        "tokenizer_match": true,
+        "finite": true,
+        "tokens_match": false,
+        "async_matches_sync": true,
+        "repeat_logits_max_abs": 0.0,
+        "first_token": 13962,
+        "cpu_first_token": 124483,
+        "first_logits_cosine": 0.29634159803390503
+      },
+      "multi": {
+        "exit": 0,
+        "sync_success": true,
+        "async_success": true,
+        "tokenizer_match": true,
+        "finite": true,
+        "tokens_match": false,
+        "async_matches_sync": true,
+        "repeat_logits_max_abs": 1.7020263671875,
+        "first_token": 623,
+        "cpu_first_token": 40,
+        "first_logits_cosine": 0.21521714329719543
+      }
+    }
+  },
+  "root_cause": {
+    "scope": "X90 built-in unaligned ConcatD and StridedSlice at convolution history boundaries",
+    "minimal_probes": {
+      "concat": {
+        "before_max_abs": 21.734375,
+        "after_max_abs": 0.0
+      },
+      "constant_weight_conv": {
+        "before_max_abs": 0.0,
+        "after_max_abs": 0.0
+      },
+      "slice": {
+        "before_max_abs": 8.189666748046875,
+        "after_max_abs": 0.0
+      }
+    },
+    "fix": "Transpose nonaligned concatenands to axis 0; concatenate contiguous spans and restore axes; use GatherV2 for nonaligned static slices"
+  },
+  "first_layer": {
+    "shape": [
+      1,
+      64,
+      1024
+    ],
+    "before_hidden_cosine": 0.6982700824737549,
+    "after": {
+      "norm_in": {
+        "max_abs": 0.00048828125,
+        "rmse": 3.84438408218557e-06,
+        "cosine": 1.0,
+        "cpu_max": 6.4765625,
+        "npu_max": 6.4765625
+      },
+      "qkv": {
+        "max_abs": 0.0625,
+        "rmse": 0.0015166018856689334,
+        "cosine": 0.9999971985816956,
+        "cpu_max": 32.28125,
+        "npu_max": 32.34375
+      },
+      "z": {
+        "max_abs": 0.01953125,
+        "rmse": 0.001089715282432735,
+        "cosine": 0.9999980926513672,
+        "cpu_max": 7.12109375,
+        "npu_max": 7.11328125
+      },
+      "a": {
+        "max_abs": 0.03125,
+        "rmse": 0.0030237846076488495,
+        "cosine": 0.9999992847442627,
+        "cpu_max": 13.9140625,
+        "npu_max": 13.9296875
+      },
+      "b": {
+        "max_abs": 0.015625,
+        "rmse": 0.001734631136059761,
+        "cosine": 0.999999463558197,
+        "cpu_max": 6.0625,
+        "npu_max": 6.0546875
+      },
+      "conv": {
+        "max_abs": 0.03125,
+        "rmse": 0.0004746369959320873,
+        "cosine": 0.999999463558197,
+        "cpu_max": 18.390625,
+        "npu_max": 18.390625
+      },
+      "activated": {
+        "max_abs": 0.015625,
+        "rmse": 0.00016121195221785456,
+        "cosine": 0.9999986290931702,
+        "cpu_max": 10.0625,
+        "npu_max": 10.078125
+      },
+      "q": {
+        "max_abs": 0.004150390625,
+        "rmse": 0.00010433958959765732,
+        "cosine": 0.9999985694885254,
+        "cpu_max": 0.99462890625,
+        "npu_max": 0.99462890625
+      },
+      "k": {
+        "max_abs": 0.00341796875,
+        "rmse": 0.00012002181028947234,
+        "cosine": 0.9999977350234985,
+        "cpu_max": 0.9833984375,
+        "npu_max": 0.9833984375
+      },
+      "v": {
+        "max_abs": 0.0078125,
+        "rmse": 0.00013617327203974128,
+        "cosine": 0.9999996423721313,
+        "cpu_max": 5.671875,
+        "npu_max": 5.671875
+      },
+      "beta": {
+        "max_abs": 0.0009765625,
+        "rmse": 0.0002504207950551063,
+        "cosine": 1.0,
+        "cpu_max": 0.99755859375,
+        "npu_max": 0.99755859375
+      },
+      "g": {
+        "max_abs": 0.004278659820556641,
+        "rmse": 0.0006696556229144335,
+        "cosine": 0.9999998807907104,
+        "cpu_max": 7.163084506988525,
+        "npu_max": 7.1640625
+      },
+      "core": {
+        "max_abs": 0.0003662109375,
+        "rmse": 3.826309693977237e-06,
+        "cosine": 0.9999994039535522,
+        "cpu_max": 0.280029296875,
+        "npu_max": 0.2802734375
+      },
+      "final": {
+        "max_abs": 0.0080491304397583,
+        "rmse": 4.997255018679425e-05,
+        "cosine": 0.9999987483024597,
+        "cpu_max": 4.29655122756958,
+        "npu_max": 4.30078125
+      },
+      "norm": {
+        "max_abs": 0.01953125,
+        "rmse": 0.00037279652315191925,
+        "cosine": 0.9999995827674866,
+        "cpu_max": 9.2421875,
+        "npu_max": 9.2421875
+      },
+      "gate": {
+        "max_abs": 0.013270854949951172,
+        "rmse": 0.0006957851001061499,
+        "cosine": 0.9999988675117493,
+        "cpu_max": 5.262505531311035,
+        "npu_max": 5.2734375
+      },
+      "gated": {
+        "max_abs": 0.00634765625,
+        "rmse": 0.00016403304471168667,
+        "cosine": 0.9999984502792358,
+        "cpu_max": 2.5546875,
+        "npu_max": 2.552734375
+      },
+      "projected": {
+        "max_abs": 0.00341796875,
+        "rmse": 0.00010129626025445759,
+        "cosine": 0.9999961853027344,
+        "cpu_max": 1.0634765625,
+        "npu_max": 1.0634765625
+      },
+      "residual": {
+        "max_abs": 0.00341796875,
+        "rmse": 0.00010184190614381805,
+        "cosine": 0.9999953508377075,
+        "cpu_max": 1.06640625,
+        "npu_max": 1.06640625
+      },
+      "postnorm": {
+        "max_abs": 0.0390625,
+        "rmse": 0.0028277398087084293,
+        "cosine": 0.9999943375587463,
+        "cpu_max": 16.265625,
+        "npu_max": 16.28125
+      },
+      "mlp": {
+        "max_abs": 0.00146484375,
+        "rmse": 0.00010859714529942721,
+        "cosine": 0.9999868273735046,
+        "cpu_max": 0.4755859375,
+        "npu_max": 0.47509765625
+      },
+      "hidden": {
+        "max_abs": 0.003662109375,
+        "rmse": 0.00013326462067198008,
+        "cosine": 0.9999929070472717,
+        "cpu_max": 1.017578125,
+        "npu_max": 1.017578125
+      }
+    },
+    "evidence": "output/20261130/layer-device-alignment-fix.bin"
+  },
+  "gdn": {
+    "real_first_layer_input": {
+      "output_max_abs": 7.62939453125e-06,
+      "state_max_abs": 0.0008516311645507812
+    },
+    "cache_refresh_regression": {
+      "passed": 12,
+      "cases": {
+        "decode_zero_state": {
+          "output": {
+            "elements": 2048,
+            "max_abs_error": 3.814697265625e-06,
+            "relative_l2_error": 2.2288784614828533e-05
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0
+          }
+        },
+        "decode_nonzero": {
+          "output": {
+            "elements": 2048,
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 3.0517578125e-05,
+            "relative_l2_error": 6.051677191075329e-07
+          }
+        },
+        "decode_chain": {
+          "output": {
+            "elements": 131072,
+            "max_abs_error": 3.0517578125e-05,
+            "relative_l2_error": 5.1023109872224155e-05
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 0.00048828125,
+            "relative_l2_error": 5.5770721942291176e-05
+          }
+        },
+        "prefill": {
+          "output": {
+            "elements": 131072,
+            "max_abs_error": 3.0517578125e-05,
+            "relative_l2_error": 1.0585748056764293e-05
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 0.000244140625,
+            "relative_l2_error": 5.620644511136876e-06
+          }
+        },
+        "prefill_chain": {
+          "output": {
+            "elements": 262144,
+            "max_abs_error": 3.0517578125e-05,
+            "relative_l2_error": 1.0321279269246505e-05
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 0.000244140625,
+            "relative_l2_error": 5.541838499377599e-06
+          }
+        },
+        "prefill_short": {
+          "output": {
+            "elements": 131072,
+            "max_abs_error": 3.0517578125e-05,
+            "relative_l2_error": 1.3351884989051905e-05
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 0.0001220703125,
+            "relative_l2_error": 4.9916435078821655e-06
+          }
+        },
+        "empty": {
+          "output": {
+            "elements": 2048,
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0
+          }
+        },
+        "zero_scale": {
+          "output": {
+            "elements": 2048,
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 6.103515625e-05,
+            "relative_l2_error": 1.1527997421511468e-06
+          }
+        },
+        "no_g": {
+          "output": {
+            "elements": 2048,
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 3.0517578125e-05,
+            "relative_l2_error": 7.547589938853378e-07
+          }
+        },
+        "gate_extremes": {
+          "output": {
+            "elements": 2048,
+            "max_abs_error": 5.960464477539063e-08,
+            "relative_l2_error": 1.8955364039947188e-07
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 0.0,
+            "relative_l2_error": 0.0
+          }
+        },
+        "prefill_decode": {
+          "output": {
+            "elements": 2048,
+            "max_abs_error": 3.814697265625e-06,
+            "relative_l2_error": 1.1015113391349262e-05
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 0.000244140625,
+            "relative_l2_error": 7.243812819071675e-06
+          }
+        },
+        "prefill_varying_lengths": {
+          "output": {
+            "elements": 655360,
+            "max_abs_error": 3.0517578125e-05,
+            "relative_l2_error": 1.358494420637195e-05
+          },
+          "final_state": {
+            "elements": 262144,
+            "max_abs_error": 0.000244140625,
+            "relative_l2_error": 7.429199334866087e-06
+          }
+        }
+      }
+    },
+    "note": "Scalar GM cache refresh is an independent safeguard; it did not resolve the built-in data-movement error"
+  },
+  "tests": {
+    "passed": 358,
+    "skipped": 3,
+    "subtests_passed": 29,
+    "log": "output/20261130/pytest-runtime-fixes.log"
+  },
+  "device": {
+    "functional_smoke_verified": true,
+    "stability_accepted": false,
+    "initial_suite": {
+      "passed": false,
+      "cases": {
+        "full64": {
+          "passed": true,
+          "exit": 0,
+          "sync_success": true,
+          "async_success": true,
+          "tokenizer_match": true,
+          "tokens_match": true,
+          "text_match": true,
+          "finite": true,
+          "async_matches_sync": true,
+          "repeat_logits_max_abs": 0.0,
+          "generated_ids": [
+            40,
+            1044,
+            449,
+            14791,
+            17313,
+            5995,
+            310,
+            1438,
+            488,
+            440,
+            264,
+            6669,
+            2020,
+            314,
+            8806,
+            11
+          ],
+          "async_generated_ids": [
+            40,
+            1044,
+            449,
+            14791,
+            17313,
+            5995,
+            310,
+            1438,
+            488,
+            440,
+            264,
+            6669,
+            2020,
+            314,
+            8806,
+            11
+          ],
+          "first_logits": {
+            "step": 0,
+            "finite": true,
+            "token": 40,
+            "cpu_token": 40,
+            "max_abs": 0.0703125,
+            "rmse": 0.013813938945531845,
+            "cosine": 0.9999887347221375
+          }
+        },
+        "short": {
+          "passed": true,
+          "exit": 0,
+          "sync_success": true,
+          "async_success": true,
+          "tokenizer_match": true,
+          "tokens_match": true,
+          "text_match": true,
+          "finite": true,
+          "async_matches_sync": true,
+          "repeat_logits_max_abs": 0.0,
+          "generated_ids": [
+            124483,
+            109015,
+            110257,
+            3709,
+            96336,
+            110619,
+            97793,
+            113820,
+            95974,
+            96359,
+            103911,
+            117356,
+            3709,
+            109238,
+            96580,
+            124089
+          ],
+          "async_generated_ids": [
+            124483,
+            109015,
+            110257,
+            3709,
+            96336,
+            110619,
+            97793,
+            113820,
+            95974,
+            96359,
+            103911,
+            117356,
+            3709,
+            109238,
+            96580,
+            124089
+          ],
+          "first_logits": {
+            "step": 0,
+            "finite": true,
+            "token": 124483,
+            "cpu_token": 124483,
+            "max_abs": 2.57421875,
+            "rmse": 0.4524717926979065,
+            "cosine": 0.9857804179191589
+          }
+        },
+        "multi": {
+          "passed": false,
+          "exit": 0,
+          "sync_success": true,
+          "async_success": true,
+          "tokenizer_match": true,
+          "tokens_match": false,
+          "text_match": false,
+          "finite": true,
+          "async_matches_sync": false,
+          "repeat_logits_max_abs": 22.10546875,
+          "generated_ids": [
+            40,
+            1044,
+            449,
+            14791,
+            17313,
+            5995,
+            5995,
+            310,
+            1438,
+            488,
+            440,
+            264,
+            6669,
+            2020,
+            314,
+            8806
+          ],
+          "async_generated_ids": [
+            40,
+            1044,
+            449,
+            14791,
+            17313,
+            5995,
+            310,
+            1438,
+            488,
+            440,
+            264,
+            6669,
+            2020,
+            314,
+            8806,
+            11
+          ],
+          "first_logits": {
+            "step": 0,
+            "finite": true,
+            "token": 40,
+            "cpu_token": 40,
+            "max_abs": 0.84765625,
+            "rmse": 0.17208664119243622,
+            "cosine": 0.998810887336731
+          }
+        }
+      },
+      "evidence": "output/20261130/device-comparison-v6.json"
+    },
+    "multi_independent_repeats": [
+      {
+        "attempt": 1,
+        "passed": true,
+        "exit": 0,
+        "sync_success": true,
+        "async_success": true,
+        "tokenizer_match": true,
+        "tokens_match": true,
+        "text_match": true,
+        "finite": true,
+        "async_matches_sync": true,
+        "repeat_logits_max_abs": 0.0,
+        "generated_ids": [
+          40,
+          1044,
+          449,
+          14791,
+          17313,
+          5995,
+          310,
+          1438,
+          488,
+          440,
+          264,
+          6669,
+          2020,
+          314,
+          8806,
+          11
+        ],
+        "async_generated_ids": [
+          40,
+          1044,
+          449,
+          14791,
+          17313,
+          5995,
+          310,
+          1438,
+          488,
+          440,
+          264,
+          6669,
+          2020,
+          314,
+          8806,
+          11
+        ],
+        "first_logits": {
+          "step": 0,
+          "finite": true,
+          "token": 40,
+          "cpu_token": 40,
+          "max_abs": 0.84765625,
+          "rmse": 0.17208664119243622,
+          "cosine": 0.998810887336731
+        },
+        "evidence": "output/20261130/comparison-repeat1.json"
+      },
+      {
+        "attempt": 2,
+        "passed": true,
+        "exit": 0,
+        "sync_success": true,
+        "async_success": true,
+        "tokenizer_match": true,
+        "tokens_match": true,
+        "text_match": true,
+        "finite": true,
+        "async_matches_sync": true,
+        "repeat_logits_max_abs": 0.0,
+        "generated_ids": [
+          40,
+          1044,
+          449,
+          14791,
+          17313,
+          5995,
+          310,
+          1438,
+          488,
+          440,
+          264,
+          6669,
+          2020,
+          314,
+          8806,
+          11
+        ],
+        "async_generated_ids": [
+          40,
+          1044,
+          449,
+          14791,
+          17313,
+          5995,
+          310,
+          1438,
+          488,
+          440,
+          264,
+          6669,
+          2020,
+          314,
+          8806,
+          11
+        ],
+        "first_logits": {
+          "step": 0,
+          "finite": true,
+          "token": 40,
+          "cpu_token": 40,
+          "max_abs": 0.84765625,
+          "rmse": 0.17208664119243622,
+          "cosine": 0.998810887336731
+        },
+        "evidence": "output/20261130/comparison-repeat2.json"
+      },
+      {
+        "attempt": 3,
+        "passed": true,
+        "exit": 0,
+        "sync_success": true,
+        "async_success": true,
+        "tokenizer_match": true,
+        "tokens_match": true,
+        "text_match": true,
+        "finite": true,
+        "async_matches_sync": true,
+        "repeat_logits_max_abs": 0.0,
+        "generated_ids": [
+          40,
+          1044,
+          449,
+          14791,
+          17313,
+          5995,
+          310,
+          1438,
+          488,
+          440,
+          264,
+          6669,
+          2020,
+          314,
+          8806,
+          11
+        ],
+        "async_generated_ids": [
+          40,
+          1044,
+          449,
+          14791,
+          17313,
+          5995,
+          310,
+          1438,
+          488,
+          440,
+          264,
+          6669,
+          2020,
+          314,
+          8806,
+          11
+        ],
+        "first_logits": {
+          "step": 0,
+          "finite": true,
+          "token": 40,
+          "cpu_token": 40,
+          "max_abs": 0.84765625,
+          "rmse": 0.17208664119243622,
+          "cosine": 0.998810887336731
+        },
+        "evidence": "output/20261130/comparison-repeat3.json"
+      }
+    ],
+    "expected_text": {
+      "full64": "I am an AI assistant designed to help you with a wide range of tasks,",
+      "short": "我是一个人工智能助手，由阿里巴巴集团旗下的通义实验室自主研发，旨在通过深度学习",
+      "multi": "I am an AI assistant designed to help you with a wide range of tasks,"
+    },
+    "output_poison_diagnostic": {
+      "forward_count": 34,
+      "nonfinite_count": 0,
+      "backend_statuses": [
+        0
+      ],
+      "cache_statuses": [
+        0
+      ],
+      "diagnostic_only": true,
+      "passed": true,
+      "exit": 0,
+      "sync_success": true,
+      "async_success": true,
+      "tokenizer_match": true,
+      "tokens_match": true,
+      "text_match": true,
+      "finite": true,
+      "async_matches_sync": true,
+      "repeat_logits_max_abs": 0.0,
+      "generated_ids": [
+        40,
+        1044,
+        449,
+        14791,
+        17313,
+        5995,
+        310,
+        1438,
+        488,
+        440,
+        264,
+        6669,
+        2020,
+        314,
+        8806,
+        11
+      ],
+      "async_generated_ids": [
+        40,
+        1044,
+        449,
+        14791,
+        17313,
+        5995,
+        310,
+        1438,
+        488,
+        440,
+        264,
+        6669,
+        2020,
+        314,
+        8806,
+        11
+      ],
+      "first_logits": {
+        "step": 0,
+        "finite": true,
+        "token": 40,
+        "cpu_token": 40,
+        "max_abs": 0.84765625,
+        "rmse": 0.17208664119243622,
+        "cosine": 0.998810887336731
+      },
+      "evidence": "output/20261130/comparison-poison.json",
+      "note": "Separate signed diagnostic library fills only FP16 logits with 0xffff before Run; all 34 forwards returned finite outputs and tokens matched CPU. No retry, state rollback, or production workaround was introduced."
+    }
+  },
+  "limitations": [
+    "Text-only FP16 0.8B; B=1, prefill=64, decode=1, KV=2048; generation checks cover 16 greedy tokens.",
+    "Tensor dump timings are not performance benchmarks.",
+    "Small compatibility runner had one system-library teardown crash after exact output; three retries exited cleanly."
+  ],
+  "remaining": [
+    "Determine the cause of the single stale-logits event and rerun stability acceptance; successful repetitions do not close the issue."
+  ],
+  "acceptance_passed": false,
+  "compiled_runtime": {
+    "version": "native-v6",
+    "audits": {
+      "prefill": {
+        "model": "delegate_graph",
+        "engines": {
+          "": 1,
+          "DNN_VM_GE_LOCAL_OP_STORE": 457,
+          "DNN_VM_RTS_OP_STORE": 4,
+          "AIcoreEngine": 1081
+        },
+        "op_types": {
+          "GraphOp": 1,
+          "Data": 106,
+          "NetOutput": 2,
+          "ConcatD": 43,
+          "FileConstant": 351,
+          "Exp": 18,
+          "RmsNorm": 79,
+          "MatMulV3": 187,
+          "Cast": 72,
+          "ForeachSigmoid": 24,
+          "X90Swish": 60,
+          "Add": 85,
+          "X90Softplus": 18,
+          "Mul": 84,
+          "GatherV2": 57,
+          "Transpose": 162,
+          "X90DepthwiseConv1D": 18,
+          "StridedSlice": 90,
+          "X90L2Normalize": 36,
+          "ChunkGatedDeltaRule": 18,
+          "RotaryPositionEmbedding": 12,
+          "ScatterNdUpdate": 12,
+          "FusedInferAttentionScore": 6,
+          "Send": 1,
+          "Recv": 1
+        },
+        "stream_count": 2,
+        "event_count": 1,
+        "cpu_nodes": [],
+        "input_names": [
+          "attention_mask",
+          "conv_state_in_layer_0",
+          "conv_state_in_layer_1",
+          "conv_state_in_layer_10",
+          "conv_state_in_layer_12",
+          "conv_state_in_layer_13",
+          "conv_state_in_layer_14",
+          "conv_state_in_layer_16",
+          "conv_state_in_layer_17",
+          "conv_state_in_layer_18",
+          "conv_state_in_layer_2",
+          "conv_state_in_layer_20",
+          "conv_state_in_layer_21",
+          "conv_state_in_layer_22",
+          "conv_state_in_layer_4",
+          "conv_state_in_layer_5",
+          "conv_state_in_layer_6",
+          "conv_state_in_layer_8",
+          "conv_state_in_layer_9",
+          "embeddings",
+          "new_kv_cache_pos",
+          "output_pos",
+          "past_key_values_11_0",
+          "past_key_values_11_1",
+          "past_key_values_15_0",
+          "past_key_values_15_1",
+          "past_key_values_19_0",
+          "past_key_values_19_1",
+          "past_key_values_23_0",
+          "past_key_values_23_1",
+          "past_key_values_3_0",
+          "past_key_values_3_1",
+          "past_key_values_7_0",
+          "past_key_values_7_1",
+          "position_ids",
+          "rstate_in_layer_0",
+          "rstate_in_layer_1",
+          "rstate_in_layer_10",
+          "rstate_in_layer_12",
+          "rstate_in_layer_13",
+          "rstate_in_layer_14",
+          "rstate_in_layer_16",
+          "rstate_in_layer_17",
+          "rstate_in_layer_18",
+          "rstate_in_layer_2",
+          "rstate_in_layer_20",
+          "rstate_in_layer_21",
+          "rstate_in_layer_22",
+          "rstate_in_layer_4",
+          "rstate_in_layer_5",
+          "rstate_in_layer_6",
+          "rstate_in_layer_8",
+          "rstate_in_layer_9"
+        ],
+        "missing_runtime_inputs": [],
+        "passed": true
+      },
+      "decode": {
+        "model": "delegate_graph",
+        "engines": {
+          "": 1,
+          "DNN_VM_GE_LOCAL_OP_STORE": 453,
+          "DNN_VM_RTS_OP_STORE": 2,
+          "AIcoreEngine": 967
+        },
+        "op_types": {
+          "GraphOp": 1,
+          "Data": 106,
+          "NetOutput": 2,
+          "ConcatD": 43,
+          "FileConstant": 347,
+          "Exp": 18,
+          "RmsNorm": 79,
+          "MatMulV3": 187,
+          "Cast": 72,
+          "ForeachSigmoid": 24,
+          "X90Swish": 60,
+          "Add": 67,
+          "X90Softplus": 18,
+          "Mul": 84,
+          "GatherV2": 39,
+          "Transpose": 84,
+          "X90DepthwiseConv1D": 18,
+          "StridedSlice": 90,
+          "X90L2Normalize": 36,
+          "ChunkGatedDeltaRule": 18,
+          "RotaryPositionEmbedding": 12,
+          "ScatterNdUpdate": 12,
+          "FusedInferAttentionScore": 6
+        },
+        "stream_count": 1,
+        "event_count": 0,
+        "cpu_nodes": [],
+        "input_names": [
+          "attention_mask",
+          "conv_state_in_layer_0",
+          "conv_state_in_layer_1",
+          "conv_state_in_layer_10",
+          "conv_state_in_layer_12",
+          "conv_state_in_layer_13",
+          "conv_state_in_layer_14",
+          "conv_state_in_layer_16",
+          "conv_state_in_layer_17",
+          "conv_state_in_layer_18",
+          "conv_state_in_layer_2",
+          "conv_state_in_layer_20",
+          "conv_state_in_layer_21",
+          "conv_state_in_layer_22",
+          "conv_state_in_layer_4",
+          "conv_state_in_layer_5",
+          "conv_state_in_layer_6",
+          "conv_state_in_layer_8",
+          "conv_state_in_layer_9",
+          "embeddings",
+          "new_kv_cache_pos",
+          "output_pos",
+          "past_key_values_11_0",
+          "past_key_values_11_1",
+          "past_key_values_15_0",
+          "past_key_values_15_1",
+          "past_key_values_19_0",
+          "past_key_values_19_1",
+          "past_key_values_23_0",
+          "past_key_values_23_1",
+          "past_key_values_3_0",
+          "past_key_values_3_1",
+          "past_key_values_7_0",
+          "past_key_values_7_1",
+          "position_ids",
+          "rstate_in_layer_0",
+          "rstate_in_layer_1",
+          "rstate_in_layer_10",
+          "rstate_in_layer_12",
+          "rstate_in_layer_13",
+          "rstate_in_layer_14",
+          "rstate_in_layer_16",
+          "rstate_in_layer_17",
+          "rstate_in_layer_18",
+          "rstate_in_layer_2",
+          "rstate_in_layer_20",
+          "rstate_in_layer_21",
+          "rstate_in_layer_22",
+          "rstate_in_layer_4",
+          "rstate_in_layer_5",
+          "rstate_in_layer_6",
+          "rstate_in_layer_8",
+          "rstate_in_layer_9"
+        ],
+        "missing_runtime_inputs": [],
+        "passed": true
+      }
+    },
+    "omc_files": {
+      "prefill/prefill.omc": {
+        "bytes": 6493067,
+        "sha256": "dc886434e3eac1f348ff39653e7e307bb6aadb6eb9a7104f22f8a534f6b9df34"
+      },
+      "decode/decode.omc": {
+        "bytes": 5858150,
+        "sha256": "7968ebb66cb64e506990cd08a223857bb4fb7d8871bf94fc1394e315d3d0131c"
+      }
+    },
+    "update_archive": {
+      "bytes": 3292426240,
+      "sha256": "83eff5f6fc81d745ce074edd89eb86eeef967f8f4d3a881b321b69927731cf28"
+    },
+    "runtime_archive": {
+      "path": "output/20261130/qwen35-native-v6-20261201.tar",
+      "bytes": 6824437760,
+      "sha256": "ad187111064265682f14fe217a41f5d2f27c62998871e3cfc07f3a44327ee413"
+    },
+    "engine": "Original engine; temporary diagnostic library is not packaged"
+  },
+  "unresolved_stale_logits": {
+    "occurrences_observed": 1,
+    "initial_trial": "multi synchronous generation",
+    "sync_decode_step_zero_based": 5,
+    "matching_async_step": 20,
+    "evidence": {
+      "sync_decode_step": 5,
+      "async_decode_step": 20,
+      "equal_inputs": [
+        "attention_mask.bin",
+        "conv_state_layer_0.bin",
+        "conv_state_layer_1.bin",
+        "conv_state_layer_10.bin",
+        "conv_state_layer_12.bin",
+        "conv_state_layer_13.bin",
+        "conv_state_layer_14.bin",
+        "conv_state_layer_16.bin",
+        "conv_state_layer_17.bin",
+        "conv_state_layer_18.bin",
+        "conv_state_layer_2.bin",
+        "conv_state_layer_20.bin",
+        "conv_state_layer_21.bin",
+        "conv_state_layer_22.bin",
+        "conv_state_layer_4.bin",
+        "conv_state_layer_5.bin",
+        "conv_state_layer_6.bin",
+        "conv_state_layer_8.bin",
+        "conv_state_layer_9.bin",
+        "embeddings.bin",
+        "new_kv_cache_pos.bin",
+        "output_pos.bin",
+        "position_ids.bin",
+        "rstate_layer_0.bin",
+        "rstate_layer_1.bin",
+        "rstate_layer_10.bin",
+        "rstate_layer_12.bin",
+        "rstate_layer_13.bin",
+        "rstate_layer_14.bin",
+        "rstate_layer_16.bin",
+        "rstate_layer_17.bin",
+        "rstate_layer_18.bin",
+        "rstate_layer_2.bin",
+        "rstate_layer_20.bin",
+        "rstate_layer_21.bin",
+        "rstate_layer_22.bin",
+        "rstate_layer_4.bin",
+        "rstate_layer_5.bin",
+        "rstate_layer_6.bin",
+        "rstate_layer_8.bin",
+        "rstate_layer_9.bin"
+      ],
+      "different_inputs": [],
+      "equal_nonlogits_outputs": [
+        "conv_state_layer_0.bin",
+        "conv_state_layer_1.bin",
+        "conv_state_layer_10.bin",
+        "conv_state_layer_12.bin",
+        "conv_state_layer_13.bin",
+        "conv_state_layer_14.bin",
+        "conv_state_layer_16.bin",
+        "conv_state_layer_17.bin",
+        "conv_state_layer_18.bin",
+        "conv_state_layer_2.bin",
+        "conv_state_layer_20.bin",
+        "conv_state_layer_21.bin",
+        "conv_state_layer_22.bin",
+        "conv_state_layer_4.bin",
+        "conv_state_layer_5.bin",
+        "conv_state_layer_6.bin",
+        "conv_state_layer_8.bin",
+        "conv_state_layer_9.bin",
+        "rstate_layer_0.bin",
+        "rstate_layer_1.bin",
+        "rstate_layer_10.bin",
+        "rstate_layer_12.bin",
+        "rstate_layer_13.bin",
+        "rstate_layer_14.bin",
+        "rstate_layer_16.bin",
+        "rstate_layer_17.bin",
+        "rstate_layer_18.bin",
+        "rstate_layer_2.bin",
+        "rstate_layer_20.bin",
+        "rstate_layer_21.bin",
+        "rstate_layer_22.bin",
+        "rstate_layer_4.bin",
+        "rstate_layer_5.bin",
+        "rstate_layer_6.bin",
+        "rstate_layer_8.bin",
+        "rstate_layer_9.bin"
+      ],
+      "different_nonlogits_outputs": [],
+      "logits": {
+        "same_as_previous_step": true,
+        "same_as_async": false,
+        "bytes": 496640,
+        "sha256": "3b0cc17a738fefbd95a5a94484e1c4e66d6eb7bb2d9d98d1212fccb2059ca10f",
+        "max_abs_vs_async": 15.2578125,
+        "sync_argmax": 5995,
+        "async_argmax": 310
+      }
+    },
+    "kv_dumped": false,
+    "diagnosis": "Only dumped logits differ while 41 dumped inputs and 36 linear-state outputs match. Exact failing component is not yet established. Three unchanged-engine independent repetitions and the separate poison diagnostic did not reproduce the issue.",
+    "raw_evidence": "output/20261130/stale-logits-evidence.json"
+  },
+  "compatibility_probes": {
+    "initial": {
+      "concat_history_t1": {
+        "exit": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "exact": true
+      },
+      "concat_history_t64": {
+        "exit": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "exact": true
+      },
+      "sigmoid_16": {
+        "exit": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "exact": true
+      },
+      "sigmoid_2048": {
+        "exit": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "exact": true
+      },
+      "slice_conv_decode": {
+        "exit": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "exact": true
+      },
+      "slice_conv_prefill": {
+        "exit": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "exact": true
+      },
+      "split_chunk": {
+        "exit": 0,
+        "finite": true,
+        "max_abs": 0.0,
+        "exact": true
+      },
+      "split_sizes": {
+        "exit": 139,
+        "finite": true,
+        "max_abs": 0.0,
+        "exact": true
+      }
+    },
+    "split_sizes_repeats": [
+      {
+        "attempt": 1,
+        "exit": 0,
+        "same_as_exact_reference_output": true
+      },
+      {
+        "attempt": 2,
+        "exit": 0,
+        "same_as_exact_reference_output": true
+      },
+      {
+        "attempt": 3,
+        "exit": 0,
+        "same_as_exact_reference_output": true
+      }
+    ],
+    "initial_split_sizes_teardown_crash": {
+      "exit": 139,
+      "output_was_exact": true,
+      "stack_observation": "Fault thread OS_FFRT_2_0: libintl_util locale initialization during dlopen from HiAI AppEventProxy; main thread in process exit/AppEventProxy destruction. Suggests a system-library teardown race, not a demonstrated custom-kernel fault.",
+      "evidence": "output/20261130/split-system-teardown-crash.log"
+    }
+  }
+}

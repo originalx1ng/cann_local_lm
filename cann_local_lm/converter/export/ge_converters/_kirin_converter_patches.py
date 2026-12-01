@@ -14,6 +14,7 @@
 在 register_ge_converters() 之后调用 register_kirin_patches() 覆盖。
 """
 
+import math
 import os
 from typing import Any, Optional, Union
 
@@ -33,12 +34,59 @@ def register_kirin_patches(*, x90: bool = False) -> None:
     )
     from torchair.ge._ge_graph import dont_prune_me
 
+    element_sizes = {DataType.DT_FLOAT16: 2, DataType.DT_BF16: 2,
+                     DataType.DT_FLOAT: 4, DataType.DT_INT32: 4, DataType.DT_INT64: 8,
+                     DataType.DT_BOOL: 1, DataType.DT_INT8: 1, DataType.DT_UINT8: 1}
+
     if x90:
         from . import _x90_simple_ops
 
         register_fx_node_ge_converter(torch.ops.aten.silu.default)(_x90_simple_ops.swish)
         register_fx_node_ge_converter(torch.ops.aten.softplus.default)(_x90_simple_ops.softplus)
         register_fx_node_ge_converter(torch.ops.cann_local_lm.l2norm.default)(_x90_simple_ops.l2_normalize)
+
+        @register_fx_node_ge_converter(torch.ops.aten.sigmoid.default)
+        def _x90_sigmoid(self: Tensor, meta_outputs: TensorSpec = None):
+            # X90 has ForeachSigmoid but no Sigmoid AI Core implementation.
+            # The latter otherwise compiles successfully as an unloadable
+            # AICPU task in the full Qwen graph.
+            result = ge.ForeachSigmoid([self])[0]
+            if meta_outputs is not None:
+                del result.desc.shape.dim[:]
+                result.desc.shape.dim.extend([int(d) for d in meta_outputs.size])
+                result.desc.dtype = self.dtype
+            return result
+
+        def _x90_split_with_sizes(
+            self: Tensor, split_sizes, dim: int = 0, meta_outputs=None
+        ):
+            if not isinstance(split_sizes, (list, tuple)) or not all(
+                isinstance(size, int) and size >= 0 for size in split_sizes
+            ):
+                raise NotImplementedError("X90 split requires static nonnegative sizes")
+            if dim < 0:
+                dim += self.rank
+            outputs, offset = [], 0
+            for index, size in enumerate(split_sizes):
+                spec = meta_outputs[index] if meta_outputs is not None else None
+                result = _kirin_aten_slice(self, dim, offset, offset + size,
+                                           meta_outputs=spec)
+                if spec is not None:
+                    del result.desc.shape.dim[:]
+                    result.desc.shape.dim.extend([int(d) for d in spec.size])
+                    result.desc.dtype = self.dtype
+                outputs.append(result)
+                offset += size
+            return outputs
+
+        register_fx_node_ge_converter(torch.ops.aten.split_with_sizes.default)(_x90_split_with_sizes)
+
+        @register_fx_node_ge_converter(torch.ops.aten.split.Tensor)
+        def _x90_split(self: Tensor, split_size: int, dim: int = 0, meta_outputs=None):
+            if meta_outputs is None:
+                raise NotImplementedError("X90 split requires static output shapes")
+            sizes = [int(spec.size[dim]) for spec in meta_outputs]
+            return _x90_split_with_sizes(self, sizes, dim, meta_outputs)
 
     def _matmul_v3(x1, x2):
         return ge_op(
@@ -154,7 +202,6 @@ def register_kirin_patches(*, x90: bool = False) -> None:
     #    改用 ge.StridedSlice (non-V2): ConstToAttr pass 只匹配 V2, 不影响 non-V2;
     #    non-V2 有 aicore kernel (strided_slice_apt, int32)。
     #    non-V2 无 axes 参数, 用 begin_mask/end_mask 跳过非切片维度。
-    @register_fx_node_ge_converter(torch.ops.aten.slice.Tensor)
     def _kirin_aten_slice(
         self: Tensor,
         dim: int = 0,
@@ -163,6 +210,26 @@ def register_kirin_patches(*, x90: bool = False) -> None:
         step: Union[int, Tensor] = 1,
         meta_outputs: TensorSpec = None,
     ):
+        if x90 and self.dtype in element_sizes and all(v is None or isinstance(v, int) for v in (start, end, step)):
+            dims = _x90_simple_ops.shape(self)
+            axis = dim % len(dims)
+            first, stop, stride = slice(start, end, step).indices(dims[axis])
+            count = len(range(first, stop, stride))
+            # X90 StridedSlice corrupts some rows when source/destination
+            # inner spans are not 32-byte aligned (e.g. [1,6144,71] -> 68).
+            # GatherV2 preserves these static slices on the device.
+            element_bytes = element_sizes[self.dtype]
+            inner = math.prod(dims[axis + 1:])
+            if count and axis > 0 and (dims[axis] * inner * element_bytes % 32
+                                      or count * inner * element_bytes % 32):
+                result = ge.GatherV2(
+                    self, ge.Const(list(range(first, stop, stride)), dtype=DataType.DT_INT32),
+                    ge.Const(axis, dtype=DataType.DT_INT32),
+                )
+                dims[axis] = count
+                result.desc.shape.dim[:] = dims
+                result.desc.dtype = self.dtype
+                return result
         if start is None:
             start = 0
         if end is None:
@@ -199,6 +266,8 @@ def register_kirin_patches(*, x90: bool = False) -> None:
             result.desc.shape.dim.extend([int(d) for d in meta_outputs.size])
             result.desc.dtype = self.dtype
         return result
+
+    register_fx_node_ge_converter(torch.ops.aten.slice.Tensor)(_kirin_aten_slice)
 
     # ── 5b. aten.transpose.int: 预填 output shape (避免 perm-in-input → AICPU) ──
     #    Transpose perm 在 input(Const) 时, GE InferShape 推出 shape 但不填 shape_range
@@ -245,6 +314,31 @@ def register_kirin_patches(*, x90: bool = False) -> None:
         tensors = [
             dtype_promote(arg, target_dtype=meta_outputs.dtype) for arg in tensors
         ]
+        if x90 and len(tensors) > 1 and tensors[0].dtype in element_sizes:
+            shapes = [_x90_simple_ops.shape(tensor) for tensor in tensors]
+            axis = dim % len(shapes[0])
+            element_bytes = element_sizes[tensors[0].dtype]
+            if axis > 0 and any(math.prod(shape[axis:]) * element_bytes % 32 for shape in shapes):
+                # Make each concatenand contiguous along axis 0. X90 ConcatD
+                # otherwise corrupts narrow row joins such as history K=4
+                # plus a 64-token block, or K=4 plus a decode token.
+                perm = [axis] + [i for i in range(len(shapes[0])) if i != axis]
+                moved = []
+                for tensor, shape in zip(tensors, shapes):
+                    value = ge.Transpose(tensor, ge.Const(perm, dtype=DataType.DT_INT64))
+                    value.desc.shape.dim[:] = [shape[i] for i in perm]
+                    value.desc.dtype = tensor.dtype
+                    moved.append(value)
+                joined = ge.ConcatD(moved, concat_dim=0, N=len(moved))
+                output_shape = list(shapes[0])
+                output_shape[axis] = sum(shape[axis] for shape in shapes)
+                joined.desc.shape.dim[:] = [output_shape[i] for i in perm]
+                joined.desc.dtype = tensors[0].dtype
+                inverse = [perm.index(i) for i in range(len(perm))]
+                result = ge.Transpose(joined, ge.Const(inverse, dtype=DataType.DT_INT64))
+                result.desc.shape.dim[:] = output_shape
+                result.desc.dtype = tensors[0].dtype
+                return result
         return ge.ConcatD(tensors, concat_dim=dim, N=len(tensors))
 
     # ── 7. Conv2D -> Conv2DV2 (kirin aicore 只有 Conv2DV2, 无 plain Conv2D) ──

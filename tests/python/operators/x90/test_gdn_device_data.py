@@ -56,6 +56,36 @@ class GdnDeviceDataTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 generate(data, Case(active=2))
 
+    def test_changing_lengths_match_prefix_recurrence_and_reject_nonzero_padding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            data, actual = Path(temporary) / "data", Path(temporary) / "actual"
+            lengths = (64, 17, 0, 1, 53)
+            generate(data, Case(tokens=64, steps=5, active_lengths=lengths))
+            actual.mkdir()
+            np.testing.assert_array_equal(np.fromfile(data / "lengths.bin", np.int32), lengths)
+            state = torch.from_numpy(np.fromfile(data / "initial_state.bin", np.float16).reshape(1, 16, 128, 128))
+            inputs = {name: torch.from_numpy(np.fromfile(data / f"{name}.bin", dtype).reshape(shape))
+                      for name, dtype, shape in [(n, np.float16, (5, 64, 16, 128)) for n in ("query", "key", "value")]
+                      + [("beta", np.float16, (5, 64, 16)), ("g", np.float32, (5, 64, 16))]}
+            expected = np.fromfile(data / "expected_output.bin", np.float16).reshape(5, 64, 16, 128)
+            for step, length in enumerate(lengths):
+                self.assertFalse(expected[step, length:].any())
+                if length:
+                    out, state = gated_delta_rule(*(inputs[n][step, :length] for n in ("query", "key", "value")),
+                        beta=inputs["beta"][step, :length], g=inputs["g"][step, :length], initial_state=state, scale=128 ** -0.5)
+                    torch.testing.assert_close(out, torch.from_numpy(expected[step, :length]), rtol=2e-3, atol=1e-4)
+            torch.testing.assert_close(state, torch.from_numpy(np.fromfile(data / "expected_state.bin", np.float16).reshape(state.shape)), rtol=2e-3, atol=1e-3)
+            for target, source in (("output", "expected_output"), ("final_state", "expected_state")):
+                shutil.copyfile(data / f"{source}.bin", actual / f"{target}.bin")
+            verify(data, actual)
+            expected[2, 0, 0, 0] = np.float16(1e-7)
+            expected.tofile(actual / "output.bin")
+            with self.assertRaisesRegex(AssertionError, "Inactive token"):
+                verify(data, actual)
+            for invalid in ((64,), (64, 17, -1, 1, 53), (64, 17, 0, 1, 65)):
+                with self.assertRaises(ValueError):
+                    generate(data, Case(tokens=64, steps=5, active_lengths=invalid))
+
 
 if __name__ == "__main__":
     torch.set_num_threads(2)

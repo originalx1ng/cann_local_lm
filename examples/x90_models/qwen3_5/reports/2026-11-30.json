@@ -1,0 +1,199 @@
+{
+  "date": "2026-11-30",
+  "model": "Qwen/Qwen3.5-0.8B",
+  "scope": "text-only, all 24 layers",
+  "base_commit": "93f0e5a2659bf292882c952ae1543e85b11d965f",
+  "status": "graph_and_state_binding_passed; mobile_weight_update_uploaded; device_unlock_pending",
+  "shape": {
+    "batch": 1,
+    "prefill": 64,
+    "decode": 1,
+    "kv_capacity": 2048,
+    "dtype": "float16",
+    "gdn_gate_dtype": "float32"
+  },
+  "fix": {
+    "problem": "Padding advanced convolution and recurrent states after the last real token",
+    "solution": "Forward output_pos + 1 as actual_seq_lengths; Gather convolution history at the real endpoint; mask invalid CPU-reference steps",
+    "pre_fix_probe": {
+      "real_tokens": 17,
+      "allocated_tokens": 64,
+      "valid_output_max_abs": 5.960464477539063e-08,
+      "conv_state_max_abs": 2.5765151977539062,
+      "recurrent_state_max_abs": 0.23631826043128967,
+      "next_decode_max_abs": 0.45061302185058594
+    }
+  },
+  "verification": {
+    "python_models_converter_operators": {
+      "passed": 354,
+      "skipped": 3,
+      "subtests_passed": 29,
+      "log": "output/20261130/pytest-io-contract.log"
+    },
+    "full_python_suite": "collection blocked by missing datasets in two dopt_lm training tests",
+    "cpp_asan": "not run; no engine C++ changes; standalone NNRT probe cross-compiled with -Wall -Wextra -Werror",
+    "ohos_engine": "current branch Release build and bbit link succeeded; ELF files signed",
+    "cpu_reference": {
+      "full64": {
+        "input_tokens": 64,
+        "generated_ids": [
+          40,
+          1044,
+          449,
+          14791,
+          17313,
+          5995,
+          310,
+          1438,
+          488,
+          440,
+          264,
+          6669,
+          2020,
+          314,
+          8806,
+          11
+        ],
+        "text": "I am an AI assistant designed to help you with a wide range of tasks,"
+      },
+      "short": {
+        "input_tokens": 17,
+        "generated_ids": [
+          124483,
+          109015,
+          110257,
+          3709,
+          96336,
+          110619,
+          97793,
+          113820,
+          95974,
+          96359,
+          103911,
+          117356,
+          3709,
+          109238,
+          96580,
+          124089
+        ],
+        "text": "我是一个人工智能助手，由阿里巴巴集团旗下的通义实验室自主研发，旨在通过深度学习"
+      },
+      "multi": {
+        "input_tokens": 117,
+        "generated_ids": [
+          40,
+          1044,
+          449,
+          14791,
+          17313,
+          5995,
+          310,
+          1438,
+          488,
+          440,
+          264,
+          6669,
+          2020,
+          314,
+          8806,
+          11
+        ],
+        "text": "I am an AI assistant designed to help you with a wide range of tasks,"
+      }
+    },
+    "cpu_reference_note": "Native PyTorch FP16 weights; recurrent reference accumulates FP32; device GDN state is FP16.",
+    "archive": "24 files; executable modes checked; initial package and subsequent model/weight updates verified by SHA-256",
+    "runtime_package_regression": {
+      "passed": 3,
+      "log": "output/20261130/pytest-runtime-package.log"
+    },
+    "compatibility_micrographs": {
+      "sigmoid_16": {
+        "exit": 0,
+        "elements": 16,
+        "finite": true,
+        "max_abs": 0.0,
+        "allclose": true
+      },
+      "sigmoid_2048": {
+        "exit": 0,
+        "elements": 2048,
+        "finite": true,
+        "max_abs": 0.0,
+        "allclose": true
+      },
+      "split_chunk": {
+        "exit": 0,
+        "elements": 2048,
+        "finite": true,
+        "max_abs": 0.0,
+        "allclose": true
+      },
+      "split_sizes": {
+        "exit": 0,
+        "elements": 2048,
+        "finite": true,
+        "max_abs": 0.0,
+        "allclose": true
+      }
+    }
+  },
+  "compiled_models": {
+    "prefill": {
+      "bytes": 6311230,
+      "sha256": "52d896f09b529da477844b6cc71d602679007476e5c48bcf4587e6c2979ba5e7",
+      "compile": "passed",
+      "cpu_tasks": 0,
+      "missing_runtime_inputs": [],
+      "streams": 2,
+      "log": "output/20261130/build-native-final-prefill.log"
+    },
+    "decode": {
+      "bytes": 5750339,
+      "sha256": "07b635cd72a596d310bd175140d98bee5c0a53fe6d18999b812399f895243945",
+      "compile": "passed",
+      "cpu_tasks": 0,
+      "missing_runtime_inputs": [],
+      "streams": 1,
+      "log": "output/20261130/build-native-final-decode.log"
+    }
+  },
+  "runtime_archive": {
+    "path": "output/20261130/qwen35-native-runtime.tar",
+    "bytes": 6824140800,
+    "sha256": "d4d10e860d44efe7d59c45f9164d9ac2fa4107f6363c6e55e441a93787e43fc4"
+  },
+  "device": {
+    "serial": "3QC0124A24000571",
+    "runtime_directory": "/storage/Users/currentUser/Documents/Qwen35-CANN-X90-Native-20261130",
+    "generation": false,
+    "cases": {},
+    "graph_and_state_binding": "passed with native-v4 OMCs",
+    "mobile_weight_update": "uploaded and SHA-256 verified; extraction and InitWeights recheck pending while locked",
+    "evidence": "output/20261130/native-first-load-hilog.log and native-weights-load-hilog.log; comparison artifacts pending"
+  },
+  "remaining": [
+    "Unlock device and run resume_weights.sh to extract mobile weight update and retry generation",
+    "Require InitWeights success, sync/async generation success, and compare tokenizer IDs, logits and tokens for three prompts"
+  ],
+  "fixes": [
+    "Limit padded prefill GDN and convolution state advancement using output_pos + 1",
+    "Replace X90 Sigmoid/SplitV fallback with ForeachSigmoid/static StridedSlice",
+    "Use constant convolution-history offsets instead of Range",
+    "Map compact KV/state input indices to physical layer names after TorchAir optimization",
+    "Use legal FP16 token_identity_scale_type in runtime configuration",
+    "Package mobile weight_0.weight and SubGraph_*.weight in addition to GE FileConstant files"
+  ],
+  "failure_history": [
+    "Initial OMCs: 48 Sigmoid/SplitV AICPU nodes; NNRT executor construction failed",
+    "First native prefill: 18 Range AICPU nodes; rejected by final graph audit",
+    "Zero-AICPU models: NNRT loaded, engine rejected compact KV layer names and unrecognized delta states",
+    "Correct input names: state binding passed; InitWeights failed; package inspection then found missing mobile *.weight files"
+  ],
+  "limits": [
+    "Text-only Qwen3.5-0.8B FP16; batch 1, prefill 64, decode 1, KV capacity 2048",
+    "CPU reference covers three prompts with 16 generated tokens each; full-model device generation remains pending",
+    "Tensor dumping enabled during validation; timings are not a performance benchmark"
+  ]
+}

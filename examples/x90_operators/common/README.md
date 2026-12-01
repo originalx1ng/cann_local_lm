@@ -76,3 +76,5 @@ python -m unittest discover -s tests/python/operators/x90 -p 'test_*.py' -v
 数据和独立 PyTorch 标杆由固定种子生成，涵盖 T=1/64、FP16/FP32、非对齐尾部、非默认 beta/threshold、零向量、小幅值、大幅值、非末轴 L2、padding=0/3 和可选 bias。比较器拒绝 NaN、长度错误和超出逐元素容差的结果，写出 `precision.json`。
 
 生成物统一归档到 `examples/x90_operators/artifacts/simple_ops/`；入库摘要位于 `reports/`。只完成单算子验收并不代表完整 Qwen3.5 已经运行，也不代表当前基线 kernel 已完成性能优化。
+
+整图串联还需要检查数据搬运：2026-12-01 的 Qwen3.5 最小复现中，宽度 4/68/71 的内置 `ConcatD`、`StridedSlice` 输出错误，同一输入的自定义卷积逐元素正确。X90 converter 现将非对齐拼接转换为轴 0 连续拼接，并用 `GatherV2` 实现非对齐静态切片；相关回归在 `examples/x90_models/qwen3_5/check_graph_compat.py`。卷积和 L2 kernel 的标量 GM 读取也在入口刷新 DCache；该防护本身不能修复内置搬运算子的误差。

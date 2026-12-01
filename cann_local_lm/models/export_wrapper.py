@@ -77,6 +77,7 @@ class ExportWrapper(nn.Module):
             embeddings,
             per_layer_token_identity,
             delta_states,
+            output_pos,
         )
         if output_pos is not None:
             logits = logits.index_select(1, output_pos)
@@ -92,11 +93,14 @@ class ExportWrapper(nn.Module):
         embeddings: torch.Tensor | None = None,
         per_layer_token_identity: torch.Tensor | None = None,
         delta_states: tuple[list[torch.Tensor], list[torch.Tensor]] | None = None,
+        output_pos: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, list[torch.Tensor], list[torch.Tensor]]:
         """Subclass impl: unified I/O -> native forward -> logits + flattened KV/delta.
 
         per_layer_token_identity: gemma4 PLE only. delta_states (conv_flat, recurrent_flat): qwen3_5
         linear-attn recurrent state, flattened to avoid SimpleDeltaNetCache being mutated as a constant.
+        output_pos identifies the last real row in a padded prefill block;
+        recurrent models also use it to limit state updates.
         """
         raise NotImplementedError
 

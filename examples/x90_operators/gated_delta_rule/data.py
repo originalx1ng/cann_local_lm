@@ -24,6 +24,7 @@ class Case:
     scale: float = 128 ** -0.5
     active: int | None = None
     gate: str = "normal"
+    active_lengths: tuple[int, ...] | None = None
 
 
 CASES = {
@@ -38,14 +39,24 @@ CASES = {
     "no_g": Case(gate="none", seed=98),
     "gate_extremes": Case(gate="extreme", seed=99),
     "prefill_decode": Case(seed=100),
+    "prefill_varying_lengths": Case(tokens=64, steps=5, seed=101,
+                                     active_lengths=(64, 17, 0, 1, 53)),
 }
+
+
+def active_lengths(case: Case) -> tuple[int, ...]:
+    lengths = (tuple(case.active_lengths) if case.active_lengths is not None else
+               (case.tokens if case.active is None else case.active,) * case.steps)
+    if (case.tokens not in (1, 64) or case.steps < 1 or len(lengths) != case.steps
+            or any(not isinstance(n, int) or not 0 <= n <= case.tokens for n in lengths)):
+        raise ValueError("Expected T=1/64, positive steps, and one valid length per step")
+    return lengths
 
 
 def oracle(inputs: dict[str, torch.Tensor], case: Case) -> tuple[torch.Tensor, torch.Tensor]:
     state = inputs["initial_state"].transpose(-1, -2).contiguous()
     outputs = []
-    active = case.tokens if case.active is None else case.active
-    for step in range(case.steps):
+    for step, active in enumerate(active_lengths(case)):
         out = torch.zeros(case.tokens, 16, 128, dtype=torch.float16)
         if active:
             q = inputs["query"][step, :active].float() * (case.scale * 128 ** 0.5)
@@ -61,9 +72,7 @@ def oracle(inputs: dict[str, torch.Tensor], case: Case) -> tuple[torch.Tensor, t
 
 
 def generate(directory: Path, case: Case, initial_state: torch.Tensor | None = None) -> None:
-    active = case.tokens if case.active is None else case.active
-    if case.tokens not in (1, 64) or case.steps < 1 or not 0 <= active <= case.tokens:
-        raise ValueError("Expected T=1/64, positive steps, and length within [0,T]")
+    lengths = active_lengths(case)
     directory.mkdir(parents=True, exist_ok=True)
     rng = torch.Generator().manual_seed(case.seed)
     shape = (case.steps, case.tokens, 16, 128)
@@ -78,7 +87,7 @@ def generate(directory: Path, case: Case, initial_state: torch.Tensor | None = N
         if initial_state.shape != (1, 16, 128, 128) or initial_state.dtype != torch.float16:
             raise ValueError("Override state must be FP16 [1,16,128,128]")
         inputs["initial_state"] = initial_state
-    inputs["lengths"] = torch.full((case.steps,), active, dtype=torch.int32)
+    inputs["lengths"] = torch.tensor(lengths, dtype=torch.int32)
     if case.gate == "none":
         inputs["g"].zero_()
     elif case.gate == "extreme":
@@ -130,10 +139,11 @@ def verify(directory: Path, actual: Path) -> dict:
             raise ValueError(f"Incorrect {name} byte count")
         values = np.fromfile(path, dtype=np.float16)
         result[name] = compare(values, expected, atol)
-        if name == "output" and case.active is not None:
-            padded = values.reshape(case.steps, case.tokens, 16, 128)[:, case.active:]
-            if np.count_nonzero(padded):
-                raise AssertionError("Inactive token output must be exactly zero")
+        if name == "output":
+            steps = values.reshape(case.steps, case.tokens, 16, 128)
+            for step, active in enumerate(active_lengths(case)):
+                if np.count_nonzero(steps[step, active:]):
+                    raise AssertionError("Inactive token output must be exactly zero")
     return result
 
 

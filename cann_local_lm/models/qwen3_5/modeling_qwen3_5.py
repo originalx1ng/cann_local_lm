@@ -651,6 +651,7 @@ class Qwen3_5GatedDeltaNet(nn.Module):
         attention_mask: torch.Tensor | None = None,
         conv_state: torch.Tensor | None = None,
         recurrent_state: torch.Tensor | None = None,
+        actual_seq_lengths: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         hidden_states = apply_mask_to_padding_states(hidden_states, attention_mask)
         batch_size, seq_len, _ = hidden_states.shape
@@ -687,7 +688,23 @@ class Qwen3_5GatedDeltaNet(nn.Module):
                 mixed_qkv = torch.cat([conv_state, mixed_qkv], dim=-1)
             # new_conv_state: conv_state (最近 K 个 token), length>=K 用 slice, <K 用 F.pad
             kv_len = mixed_qkv.shape[-1]
-            if kv_len >= self.conv_kernel_size:
+            if actual_seq_lengths is not None:
+                # With K history entries prepended, the last K real entries
+                # start at actual_seq_lengths[b], even when fewer than K new
+                # tokens arrive. Gather keeps this selection dynamic in GE.
+                offsets = torch.tensor(
+                    list(range(self.conv_kernel_size)), dtype=torch.int32,
+                    device=hidden_states.device,
+                )
+                state_source = mixed_qkv if use_precomputed else F.pad(
+                    mixed_qkv, (self.conv_kernel_size, 0)
+                )
+                new_conv_state = torch.cat([
+                    state_source[b : b + 1].index_select(
+                        -1, actual_seq_lengths[b : b + 1] + offsets
+                    ) for b in range(batch_size)
+                ], dim=0)
+            elif kv_len >= self.conv_kernel_size:
                 new_conv_state = mixed_qkv[:, :, -self.conv_kernel_size :]
             else:
                 new_conv_state = F.pad(mixed_qkv, (self.conv_kernel_size - kv_len, 0))
@@ -721,12 +738,12 @@ class Qwen3_5GatedDeltaNet(nn.Module):
         value_t = value.reshape(t, value.shape[2], value.shape[3])
         beta_t = beta.reshape(t, beta.shape[2])
         g_t = g.reshape(t, g.shape[2])
-        actual_seq_lens = torch.full(
-            (batch_size,),
-            seq_len,
-            dtype=torch.int32,
-            device=hidden_states.device,
-        )
+        actual_seq_lens = actual_seq_lengths
+        if actual_seq_lens is None:
+            actual_seq_lens = torch.full(
+                (batch_size,), seq_len, dtype=torch.int32,
+                device=hidden_states.device,
+            )
         # initial_state CANN (B,Nv,Dv,Dk) (recurrent_states 存 [B,Nv,Dk,Dv])
         if use_precomputed and recurrent_state is not None:
             initial_state = recurrent_state.transpose(-1, -2)
@@ -905,6 +922,7 @@ class Qwen3_5DecoderLayer(nn.Module):
         past_key_values: SimpleKVCache | None = None,
         delta_states=None,
         new_kv_cache_pos: torch.Tensor | None = None,
+        actual_seq_lengths: torch.Tensor | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
         # delta_states: (conv_state, recurrent_state) tuple (export) | SimpleDeltaNetCache (eager) | None
         residual = hidden_states
@@ -924,6 +942,7 @@ class Qwen3_5DecoderLayer(nn.Module):
                 attention_mask=attention_mask,
                 conv_state=conv_st,
                 recurrent_state=rec_st,
+                actual_seq_lengths=actual_seq_lengths,
             )
         elif self.layer_type == "full_attention":
             hidden_states, _ = self.self_attn(
@@ -1014,6 +1033,7 @@ class Qwen3_5TextModel(nn.Module):
         inputs_embeds: torch.Tensor | None = None,
         use_cache: bool = False,
         new_kv_cache_pos: torch.Tensor | None = None,
+        actual_seq_lengths: torch.Tensor | None = None,
     ):
         # delta_states: (conv_list, rec_list) tuple (export) | SimpleDeltaNetCache (eager) | None
         if (input_ids is None) and (inputs_embeds is None):
@@ -1122,6 +1142,7 @@ class Qwen3_5TextModel(nn.Module):
                 past_key_values=past_key_values,
                 delta_states=layer_delta,
                 new_kv_cache_pos=new_kv_cache_pos,
+                actual_seq_lengths=actual_seq_lengths,
             )
             if nc is not None:
                 new_conv_list.append(nc)
@@ -1153,6 +1174,7 @@ class Qwen3_5ForCausalLM(nn.Module):
         labels: torch.Tensor | None = None,
         use_cache: bool = False,
         new_kv_cache_pos: torch.Tensor | None = None,
+        actual_seq_lengths: torch.Tensor | None = None,
     ) -> dict:
         hidden_states, past_key_values, delta_out = self.model(
             input_ids=input_ids,
@@ -1163,6 +1185,7 @@ class Qwen3_5ForCausalLM(nn.Module):
             inputs_embeds=inputs_embeds,
             use_cache=use_cache,
             new_kv_cache_pos=new_kv_cache_pos,
+            actual_seq_lengths=actual_seq_lengths,
         )
         logits = self.lm_head(hidden_states)
 

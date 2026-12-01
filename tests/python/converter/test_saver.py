@@ -9,11 +9,38 @@ copy_tokenizer_files 用 tmp_path 造源文件列表验复制.
 
 import dataclasses
 import json
+from types import SimpleNamespace
 
+import torch
 import torch.nn as nn
 
 from cann_local_lm.converter.loader import ModelArtifact
-from cann_local_lm.converter.saver import copy_tokenizer_files, save_model_config
+from cann_local_lm.converter.saver import (
+    _rename_epair_runtime_inputs, copy_tokenizer_files, save_model_config,
+)
+
+
+def test_runtime_names_update_serialized_links_without_changing_execution():
+    from torch._export.serde.serialize import serialize
+
+    class Subtract(nn.Module):
+        def forward(self, x, y):
+            return x - y
+
+    args = (torch.tensor([3.0]), torch.tensor([2.0]))
+    ep = torch.export.export(Subtract(), args)
+    data = json.loads(serialize(ep).exported_program)
+    # GE input links have an output-port suffix, while tensor tables use keys.
+    data["ge_probe"] = {"x": ["x:0", "y:1"]}
+    contents = SimpleNamespace(ep=ep, ep_json=data)
+    wrapper = SimpleNamespace(export_input_name_map=lambda: {"x": "y", "y": "x"})
+    _rename_epair_runtime_inputs(contents, wrapper)
+    assert contents.ep_json["ge_probe"] == {"y": ["y:0", "x:1"]}
+    assert contents.ep_json["graph_module"]["graph"]["inputs"] == [
+        {"as_tensor": {"name": "y"}}, {"as_tensor": {"name": "x"}},
+    ]
+    assert set(contents.ep_json["graph_module"]["graph"]["tensor_values"]) >= {"x", "y"}
+    torch.testing.assert_close(contents.ep.module()(*args), torch.tensor([1.0]))
 
 
 @dataclasses.dataclass

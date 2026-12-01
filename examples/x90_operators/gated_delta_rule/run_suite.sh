@@ -28,6 +28,7 @@ run_case decode_nonzero x90_gdn_t1.omc 1 1
 run_case decode_chain x90_gdn_t1.omc 1 64
 run_case prefill x90_gdn_t64.omc 64 1
 run_case prefill_chain x90_gdn_t64.omc 64 2
+run_case prefill_varying_lengths x90_gdn_t64.omc 64 5
 run_case prefill_short x90_gdn_t64.omc 64 1
 run_case empty x90_gdn_t1.omc 1 1
 run_case zero_scale x90_gdn_zero_scale.omc 1 1

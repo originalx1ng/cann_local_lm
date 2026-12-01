@@ -1372,6 +1372,12 @@ X90 编译设置 `ge.exec.precision_mode=must_keep_origin_dtype`，防止 GE 将
 
 X90 源算子包迭代时同签名的旧内核可能被磁盘缓存复用，因此编译入口同时设置 `ge.op_compiler_cache_mode=disable`。本次 L2 验收确认：仅更新源文件、另建 OPP 输出目录和展开共享头文件仍保留旧 FP16 输出；禁用缓存后输出与 PyTorch 一致。此设置增加编译工作量，不改变模型运行配置。
 
+Qwen3.5 的部分 prefill 块还须限制线性状态更新。Host 已提供 `output_pos=本块最后有效行`；wrapper 将 `output_pos+1` 传入各线性层，作为 GDN 的 `actual_seq_lengths`。卷积状态从「旧 K 个状态 + 本块投影」中动态 Gather 最后 K 个有效值。原先固定 64 步并取整个补齐块末尾，会在首 token logits 正确时污染下一步 decode 状态。图的输入 ABI 不变，已编译的旧图须重新导出编译。覆盖短于卷积窗口、17/63/64 token、带历史状态及后续多步 decode 的回归见 `tests/python/llm_models/test_qwen3_5_partial_prefill.py`；复现与运行入口见 [Qwen3.5 X90](../../../../examples/x90_models/qwen3_5/README.md)。
+
+完整 Qwen3.5 OMC 首次真机加载暴露了编译成功仍不足以保证可运行的情况：`atc --mode=1` 检查发现 24 个 `Sigmoid` 和 24 个 `SplitV` 落入 `aicpu_ascend_kernel`，NNRT 在创建 executor 时返回空。当前 X90 OPP 仅有 `ForeachSigmoid`，没有 `Sigmoid`/`SplitV` 的 AI Core 实现。因此 X90 转换器将 sigmoid 映射到单输入 `ForeachSigmoid`，静态 split/chunk 映射到 INT32 索引的 `StridedSlice`。其他 SoC 不启用该替换。模型示例的 `compile.sh` 在编译后调用 `audit_omc.py` 检查最终任务引擎，发现 CPU 回退便失败；TorchAir manifest 的零 CPU 节点不等于 GE 最终调度也无 CPU 回退。
+
+混合注意力的状态输入还须对齐引擎命名：Qwen3.5 wrapper 提供 `export_input_name_map()`，将紧凑 KV 列表序号映射为实际 full-attention 层号，并将 delta 列表映射为 `conv_state_in_layer_*` / `rstate_in_layer_*`。saver 在 TorchAir 优化完成后同步更新 ExportedProgram、序列化张量表及 GE 输入引用，防止优化阶段恢复原调用参数名。最终 OMC 审计再次检查全部状态输入；未提供该映射的其他模型保持原命名。
+
 | 文档 | 关联内容 |
 |------|---------|
 | [cli_design.md](../cli/cli_design.md) | CLI 入口 `cann_lm_converter.py` / `convert()` / 命令行参数 / 使用示例 |
