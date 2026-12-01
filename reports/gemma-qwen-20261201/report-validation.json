@@ -1,0 +1,19 @@
+{
+  "gemma-report": {
+    "embedded_images": 4,
+    "valid_links": 4,
+    "markdown_chars": 9448
+  },
+  "qwen-report": {
+    "embedded_images": 4,
+    "valid_links": 4,
+    "markdown_chars": 9546
+  },
+  "comparison-report": {
+    "embedded_images": 2,
+    "valid_links": 5,
+    "markdown_chars": 5212
+  },
+  "gemma_exclusive_spans": 798,
+  "qwen_exclusive_spans": 748
+}
