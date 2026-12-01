@@ -2,6 +2,21 @@
 
 简体中文 | [English](README_en.md)
 
+## 本仓库来源与新增支持
+
+本仓库基于华为 CANN 社区的 [cann/cann-local-lm](https://gitcode.com/cann/cann-local-lm) 进行开发。
+
+| 项目 | 记录 |
+|---|---|
+| 首次拉取时间 | **2026-11-30 15:20:45，北京时间（UTC+8）**，以本地 Git reflog 的 `clone` 记录为准 |
+| 上游基线提交 | `f57cfb2d25e66c471772287b7b6914d6751a7005` |
+| 本仓库 | [originalx1ng/cann_local_lm](https://github.com/originalx1ng/cann_local_lm) |
+| 当前开发分支 | `feat/x90-operators` |
+
+在上游已有 Gemma4 支持和 Qwen3.5 模型代码的基础上，本分支**新增 Qwen3.5-0.8B 在 KirinX90 / 鸿蒙 PC 上的文本生成适配**，包括 Gated Delta Rule（GDN）、Swish、Softplus、L2Normalize、kernel=4 的逐通道 Conv1D 五类自定义算子，以及整图转换、状态更新、编译、打包和 CPU / 真机对比工具。
+
+截至 2026-12-01，Qwen3.5-0.8B 已完成短输入、完整 prefill 块和跨块输入的 16-token 功能验证；**稳定性验收仍未通过**，曾出现一次 logits 停滞导致的重复输出，复测未重现但尚未定位。当前支持范围和证据见 [模型验收说明](examples/x90_models/qwen3_5/README.md)。以上日期记录的是本仓库的来源基线，不表示持续同步上游最新提交。
+
 ## 🔥 Latest News
 
 - [2026/12，本分支] Qwen3.5-0.8B 已完成 KirinX90 文本生成的功能验证。新仓库运行步骤见 [Qwen3.5 Quickstart](examples/x90_models/qwen3_5/QUICKSTART.md)，已知稳定性问题及真机结果见 [验收说明](examples/x90_models/qwen3_5/README.md)。
@@ -13,29 +28,166 @@ cann-local-lm旨在基于 CANN，面向端侧设备，提供大模型转换工�
 
 ## ⬇️ 源码下载
 
-环境准备好后，下载与CANN版本配套的分支源码，通用命令如下，`${tag_version}` 替换为分支标签名：
+要使用本分支的 X90 算子和 Qwen3.5-0.8B 适配，请克隆本 GitHub 仓库：
 
 ```bash
-# 通用命令：git clone -b ${tag_version} https://gitcode.com/cann/cann-local-lm.git
-git clone -b 2026_09_22 https://gitcode.com/cann/cann-local-lm.git
+git clone --branch feat/x90-operators https://github.com/originalx1ng/cann_local_lm.git
+cd cann_local_lm
 ```
 
-> 说明：若环境中已存在配套分支源码，可跳过本步骤。
+已有克隆请在 `feat/x90-operators` 分支使用 `git pull --ff-only` 更新。Git 仓库只包含代码、文档和小体积报告；**CANN / OHOS SDK、原始模型权重、编译后的 OMC / 权重及签名二进制需另行准备**。
 
 ## 📦 支持模型与芯片
 
-| 模型　　| 架构特点　　　　　　　　　　　　　　　　　　　　　　 | 支持芯片　|
-| ---------| ------------------------------------------------------|-----------|
-| gemma4　| KV共享 + sliding window + PLE (Per-Layer Embedding) | KirinX90　|
+| 模型 | 架构特点 | 支持芯片 | 本仓库运行范围 |
+|---|---|---|---|
+| Gemma4（运行示例为 Gemma 4 E2B） | KV 共享、sliding window、PLE（Per-Layer Embedding） | KirinX90 | 继承上游支持，下面提供鸿蒙 PC 运行方法 |
+| **Qwen3.5-0.8B** | Gated Delta Rule 线性注意力与全注意力混合、recurrent state | KirinX90 | 本分支新增 X90 适配；文本模型、FP16、batch=1、prefill=64、decode=1、KV=2048；功能验证通过，稳定性问题仍待定位 |
+
+## ⚡️ 运行 Gemma4 和 Qwen3.5-0.8B
+
+以下以 **KirinX90 鸿蒙 PC + HiShell** 为运行环境。模型导出 / OMC 编译在 Linux 主机进行，设备引擎使用 OHOS Native SDK 交叉编译并签名。设备端使用 C++ 测试程序 `bbit`，无需安装 Python；它会执行同步和异步生成测试，不是交互聊天入口。
+
+### 1. 环境与运行文件
+
+- Linux 构建环境：带 KirinX90 支持的 CANN mobile-station 9.3.0，以及匹配的 converter Python、TorchAir 和仓内 torch_delegate；安装步骤见 [构建指南](docs/zh/build_guide.md) 和 [Qwen3.5 环境准备](examples/x90_models/qwen3_5/QUICKSTART.md#1-准备环境)。
+- 原始模型：Gemma 4 E2B 或 `Qwen/Qwen3.5-0.8B` 的本地 HF 目录，包含配置、tokenizer 和模型权重。
+- 设备运行文件：同一版本的 prefill / decode OMC、完整的外置权重、host embedding、`model.json`、tokenizer、测试配置，以及已签名的 `bbit`、`libcann_lm_engine.so`、`libc++_shared.so`。引擎与 bbit 的构建和签名命令见 [设备引擎构建](examples/x90_models/qwen3_5/QUICKSTART.md#5-构建设备引擎和-bbit并签名)。
+
+新克隆只有源码时，先按第 4 节构建和部署。已有本次验证的设备运行目录时，可直接执行下面的命令。**运行命令在设备 HiShell 终端执行**；`hdc` 用于连接和传文件，系统 `hdc shell` 与 HiShell 的文件命名空间、ELF 执行环境不同。
+
+### 2. 运行 Gemma4（Gemma 4 E2B）
+
+已有部署目录为 `/storage/Users/currentUser/Documents/Gemma4-CANN-X90`，关键文件如下：
+
+```text
+Gemma4-CANN-X90/
+├── bbit
+├── libcann_lm_engine.so
+├── libc++_shared.so
+├── testcase.json
+└── e2e/
+    ├── model.json
+    ├── tokenizer.json
+    ├── gemma4.fp16.embedding_weights
+    ├── prefill/prefill.omc + weight/
+    └── decode/decode.omc + weight/
+```
+
+在 HiShell 中运行：
+
+```sh
+cd /storage/Users/currentUser/Documents/Gemma4-CANN-X90
+export LD_LIBRARY_PATH=.:${LD_LIBRARY_PATH}
+./bbit --config testcase.json
+```
+
+`testcase.json` 的 `tokenizer_type` 使用 `BPE`，模型、权重及 tokenizer 路径指向上面的 `e2e/`。更换问题时，修改 `sentences[0].prompt`，保留 Gemma 的对话模板，例如以下 JSON 字段：
+
+```json
+{
+  "prompt": "<|turn>user\n2 加 2 等于几？请只回答数字。<turn|>\n<|turn>model\n",
+  "seed": 99,
+  "topK": 1,
+  "topP": 1.0,
+  "temperature": 1.0,
+  "maxGenTokens": 16,
+  "repetitionPenalty": 1.0,
+  "stopSeq": ["<turn|>", "<eos>"]
+}
+```
+
+这是 `sentences` 数组中的一个元素，不是完整配置。完整配置结构见 [通用快速入门](docs/zh/QUICKSTART.md#2-设备上安装-engine--编写配置)，部署路径需改为实际的 HiShell 目录。已有运行包中的 `model.json` 与 embedding 文件应配套保留；重新导出的模型应使用同次导出的 host 权重及其元数据。
+
+### 3. 运行 Qwen3.5-0.8B
+
+本次验证的 `native-v6` 运行包部署目录为 `/storage/Users/currentUser/Documents/Qwen35-CANN-X90-Native-20261130`。在 HiShell 中直接运行中文短输入：
+
+```sh
+cd /storage/Users/currentUser/Documents/Qwen35-CANN-X90-Native-20261130
+export LD_LIBRARY_PATH=.:${LD_LIBRARY_PATH}
+./bbit --config testcase_short.json
+```
+
+如需保留日志和精度检查用的 tensor dump，使用包内脚本：
+
+```sh
+sh run_short.sh
+cat run_short.log
+cat run_short.exit
+# 另外两个用例：完整 64-token prefill、117-token 跨块输入
+sh run_full64.sh
+sh run_multi.sh
+```
+
+脚本将输出写入相应的 `run_*.log`，运行时不会逐 token 显示。中文用例已验证的 16-token 输出为：
+
+```text
+我是一个人工智能助手，由阿里巴巴集团旗下的通义实验室自主研发，旨在通过深度学习
+```
+
+该文本因 token 上限截断。更换问题请修改 `testcase_short.json` 中的 `sentences[0].prompt` 并保留 Qwen chat template；`tokenizer_type` 为 `Qwen`，`maxGenTokens` 控制生成长度。当前验证范围为每次生成 16 token，更长生成需另行验证。
+
+至少核对 `Generate` 返回 `status 0`、输出非空、同步 / 异步结果一致，以及 `bbit flow: 22/22 passed`；**只看进程退出码为 0 不足以判断生成正确**。模型或算子修改后，按 [CPU / 真机对比步骤](examples/x90_models/qwen3_5/QUICKSTART.md#7-判断是否跑通) 验证 token 和 logits。
+
+现成包的获取、hdc 传包和解包步骤见 [Quickstart：运行现成模型](examples/x90_models/qwen3_5/QUICKSTART.md#路径-a先运行现成模型)。它是本地构建产物，尚未作为 GitHub Release 附件发布。包内配置使用绝对路径，应保留 `Qwen35-CANN-X90-Native-20261130` 目录名。
+
+### 4. 新克隆后从源码构建
+
+**Gemma4：** 按 [构建指南](docs/zh/build_guide.md) 准备 converter 和生产编译器，在 Linux 仓库根目录导出：
+
+```bash
+export CANN=/absolute/path/to/Ascend/cann
+export CONVERTER_PYTHON=/absolute/path/to/converter-venv/bin/python
+source "$CANN/set_env.sh"
+export TORCH_DEVICE_BACKEND_AUTOLOAD=0
+export PYTHONPATH="$PWD/torch_delegate:$PWD${PYTHONPATH:+:$PYTHONPATH}"
+"$CONVERTER_PYTHON" -m cann_local_lm.converter.cann_lm_converter \
+    --hf-path /absolute/path/to/gemma-4-E2B-it \
+    --output-dir "$PWD/output/gemma4/e2e" \
+    --mode prefill-decode --target-soc KirinX90
+```
+
+OMC 编译前，在同一终端设置 X90 编译环境：
+
+```bash
+export SOC_VERSION=KirinX90
+export GE_EXTERNAL_WEIGHT=2
+source scripts/cann_lm_compile/set_env.sh
+```
+
+接着按 [通用快速入门中的 epair → OMC 编译及产物说明](docs/zh/QUICKSTART.md) 生成两个阶段的模型，连同 host 权重、tokenizer 和已签名的引擎部署到设备，编写 `testcase.json`，再执行第 2 节命令。导出文件名与现成包可能不同，路径以这次导出的 `model.json` 为准，不要混用旧包配置。
+
+**Qwen3.5-0.8B：** 使用本分支的完整模型脚本，并在编译时加载 GDN 和四类简单算子两个 vendor 包。完成 [Quickstart 的环境准备](examples/x90_models/qwen3_5/QUICKSTART.md#1-准备环境) 后，在 Linux 仓库根目录执行：
+
+```bash
+# CANN、CONVERTER_PYTHON、PROJECT_ROOT、TORCH_DELEGATE_HOME 等按 Quickstart 设置
+export HF_MODEL=/absolute/path/to/Qwen3.5-0.8B
+export WORK="$PWD/output/qwen35-build-001"
+mkdir -p "$WORK"
+bash scripts/build.sh third_party
+BUILD_DIR="$WORK/compiler" bash scripts/cann_lm_compile/build_cpp.sh
+bash examples/x90_operators/gated_delta_rule/build_gdn.sh "$CANN" "$WORK/gdn"
+bash examples/x90_operators/common/build_simple_ops.sh "$CANN" "$WORK/simple"
+
+export COMPILER="$WORK/compiler/cann_lm_compile"
+export GDN_OPP="$WORK/gdn/build_out/packages/vendors/cann_local_lm_x90_gdn"
+export SIMPLE_OPP="$WORK/simple/opp/build_out/packages/vendors/cann_local_lm_x90_simple"
+export MODEL="$WORK/model"
+bash examples/x90_models/qwen3_5/export.sh "$CANN" "$HF_MODEL" "$MODEL"
+bash examples/x90_models/qwen3_5/compile.sh "$CANN" "$COMPILER" "$MODEL" "$GDN_OPP" "$SIMPLE_OPP"
+```
+
+使用新的输出目录；确认 `prefill/om-audit.json` 和 `decode/om-audit.json` 都为 `passed: true`。随后按 [Quickstart 第 4～6 步](examples/x90_models/qwen3_5/QUICKSTART.md#4-组装运行目录) 组装运行目录、签名引擎、打包和传输。源码流程默认生成 `Qwen35-CANN-X90` 目录，设备运行时应进入这个目录；`prepare_runtime.py --device-root` 与 `pack_runtime.py --name` 必须一致。
 
 ## 📂 目录结构
 
 ```
-cann-local-lm/
+cann_local_lm/
 ├── cann_local_lm/                  # 核心源码
 │   ├── converter/            # 导出工具链 (HF 模型 → epair → omc 编译)
 │   ├── engine/               # 推理引擎 (omc 加载 + 推理执行)
-│   ├── models/               # 模型定义 (gemma4 + fused_ops 算子)
+│   ├── models/               # 模型定义 (gemma4 + qwen3_5 + fused_ops 算子)
 │   └── quant/                # dopt GPTQ 量化工具链 (auto_quant + dopt_wrapper + dopt_lm + 校准集)
 ├── torch_delegate/           # torch-delegate: epair 序列化/加载 + C++ backend + .venv 构建
 │   ├── csrc/                 # C++ 后端 (epair archive 加载 → GE Graph → OM)
@@ -56,6 +208,8 @@ cann-local-lm/
 │   └── build.sh              # 一站式构建 (C++ Backend → ctest → wheel)
 ├── docs/                     # 设计文档 (converter + engine + 构建 + 版本演进)
 ├── examples/                 # 端到端用例 (omc 编译 + NPU 出字验证)
+│   ├── x90_operators/        # X90 自定义算子、Host tiling、OPP 构建与精度验证
+│   └── x90_models/qwen3_5/   # Qwen3.5-0.8B 整图导出、编译、打包与真机对比
 ├── scripts/                  # 构建脚本 (build.sh + build.conf + set_env*.sh + cann_lm_compile/)
 ├── tests/                    # 单元测试 (cpp/ + python/)
 ├── ci/                       # CI/CD
@@ -79,14 +233,12 @@ cann-local-lm/
 | **ci/**　　　　　　　　　　　| CI/CD　　　　　　　　　　　| 流水线定义、构建脚本、镜像配置　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　 |
 | **cmake/**　　　　　　　　　 | CMake共享　　　　　　　　 | `modules/`(DelegateCommonFlags + Find*.cmake + TorchDelegateCannCommon) / `third_party/`(ExternalProject下载json/gtest/makeself)　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　 |
 
-## ⚡️ 快速开始
-
-详见 [快速入门](docs/zh/QUICKSTART.md)，涵盖安装、导出epair、量化导出、omc编译、部署到鸿蒙设备全流程。
-
 ## 📚 文档
 
 | 文档 | 内容 |
 |------|------|
+| [Qwen3.5-0.8B / X90 Quickstart](examples/x90_models/qwen3_5/QUICKSTART.md) | 新仓库环境准备 / 现成包运行 / 源码构建 / HiShell 部署 / 精度对比 |
+| [Qwen3.5 真机验收说明](examples/x90_models/qwen3_5/README.md) | 固定形状 / 验证结果 / 已知稳定性问题 / 诊断方法 |
 | [快速入门](docs/zh/QUICKSTART.md) | 安装 / 导出epair / 量化导出 / omc编译 / 部署到鸿蒙 |
 | [构建指南](docs/zh/build_guide.md) | 构建前置 / 一键构建+安装+使用 / 速查 / FAQ |
 | [环境依赖](docs/zh/env_dependencies.md) | 构建/运行依赖分类 / P1 venv / P2 torch_npu / 多env速查表 |
