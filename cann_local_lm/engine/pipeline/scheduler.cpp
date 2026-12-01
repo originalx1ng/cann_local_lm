@@ -1,3 +1,4 @@
+#include "utils/perf_trace.h"
 #include "pipeline/scheduler.h"
 
 #include "core/component/text_embedding/text_embedding.h" // SR20260828001：FillInputs 接线
@@ -157,6 +158,8 @@ Status Scheduler::Step(StepOutput* out)
     // 优先 Prefill（有空位 + 队列非空 + executor 就绪）
     if (has_prefill && prefill_ready) {
         auto& task = prefill_queue_.front();
+        PerfContext perf_context("prefill", task.req->context_id.value, task.next_chunk);
+        PerfSpan step_perf("scheduler.step", task.chunks.empty() ? 0 : task.chunks[task.next_chunk].size());
 
         // 空块守卫（DTS202610220945 Fix B）：空 chunks = 无任何可前向输入，
         // 无 logits 可产出，请求无法推进——空 prompt / 上游回归可达（Fix A 后
@@ -362,6 +365,8 @@ Status Scheduler::Step(StepOutput* out)
         opts.chunk_len = 1;
         opts.slots = slots;
         opts.dump = false;
+        PerfContext perf_context("decode", active_reqs.front()->context_id.value, active_reqs.front()->token_ids.size());
+        PerfSpan step_perf("scheduler.step", active_reqs.size());
         const std::int64_t decode_step_start = NowUs();
 
         std::shared_ptr<ITensorBuffer> logits;

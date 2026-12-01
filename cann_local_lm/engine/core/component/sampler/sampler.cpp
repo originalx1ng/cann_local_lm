@@ -1,3 +1,4 @@
+#include "utils/perf_trace.h"
 // cann_local_lm/engine/core/component/sampler/sampler.cpp — L3 Sampler 实现
 //
 // 算法层：6 步纯函数流水线，期望行为见 tests/ut/ut_sampler.cpp；引擎接入层：
@@ -75,6 +76,7 @@ std::vector<float> Sampler::ApplyRepetitionPenalty(std::vector<float> logits, co
 
 std::vector<float> Sampler::ApplyTemperature(std::vector<float> logits, float temperature)
 {
+    PerfSpan perf("sample.temperature", logits.size());
     // ② logits / temperature；t<=0 钳到极小正值避免除零（退化为贪心）。
     float t = (temperature <= 0.0f) ? 1e-8f : temperature;
     for (float& v : logits)
@@ -84,6 +86,7 @@ std::vector<float> Sampler::ApplyTemperature(std::vector<float> logits, float te
 
 std::vector<float> Sampler::ApplyTopK(std::vector<float> logits, std::optional<int> top_k)
 {
+    PerfSpan perf("sample.top_k", logits.size());
     // ③ 只留概率最高 k 个，其余 -inf。k/None 或 >=vocab 或 <=0 → 跳过。
     if (!top_k)
         return logits;
@@ -119,6 +122,7 @@ std::vector<float> Sampler::ApplyPrecomputedTopK(std::vector<float> logits,
 
 std::vector<float> Sampler::ApplyTopP(std::vector<float> logits, std::optional<float> top_p)
 {
+    PerfSpan perf("sample.top_p", logits.size());
     // ④ 核采样：累计概率达 p 后截尾；保留最高概率项。p/None → 跳过。
     if (!top_p)
         return logits;
@@ -154,12 +158,14 @@ std::vector<float> Sampler::ApplyTopP(std::vector<float> logits, std::optional<f
 
 std::vector<float> Sampler::Normalize(const std::vector<float>& logits)
 {
+    PerfSpan perf("sample.softmax", logits.size());
     // ⑤ softmax 归一化（数值稳定）。
     return softmax_stable(logits);
 }
 
 int32_t Sampler::Pick(const std::vector<float>& probs, bool do_sample, std::optional<uint64_t> seed)
 {
+    PerfSpan perf("sample.pick", probs.size());
     // ⑥ do_sample=True→按概率 multinomial（inverse-CDF）；False→argmax。
     if (!do_sample)
         return argmax(probs);
@@ -213,6 +219,7 @@ SamplerOutput Sampler::Sample(SamplerInputs in, const SamplerConfig& cfg)
 Status Sampler::Sample(ITensorBuffer& batch_logits, int slot, const SamplingParams& params,
                        const std::vector<TokenId>& generated_ids, TokenId* out)
 {
+    PerfSpan perf("sample.total");
     if (!out)
         return Status::INVALID_ARGUMENT;
     if (slot < 0)
@@ -323,6 +330,7 @@ Status Sampler::Sample(ITensorBuffer& batch_logits, int slot, const SamplingPara
 
     // 取 slot 行（拷贝进算法层 vector；后续如需零拷贝 Span/Tensor 变体，
     // 待真实通路接入后按需替换）
+    PerfSpan materialize_perf("sample.logits_convert", candidates);
     SamplerInputs in;
     if (dtype == DataType::FLOAT16) {
         const uint16_t* row = static_cast<const uint16_t*>(data) + static_cast<size_t>(slot) * vocab;
@@ -340,6 +348,7 @@ Status Sampler::Sample(ITensorBuffer& batch_logits, int slot, const SamplingPara
         in.generated_ids.assign(generated_ids.begin(), generated_ids.end());
     }
 
+    materialize_perf.Stop();
     SamplerOutput res = Sample(std::move(in), cfg);
     *out = static_cast<TokenId>(res.next_token_id); // 算法层返回 [0, vocab) 下标
     return Status::SUCCESS;

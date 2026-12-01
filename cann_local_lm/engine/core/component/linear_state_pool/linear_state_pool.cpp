@@ -1,3 +1,4 @@
+#include "utils/perf_trace.h"
 // LinearStatePool 实现（support_qwen3.5.md §4.4）。
 // 惰性创建 + 跨图一致性校验 + lane 切片清零；tensor 申请经 TensorManager
 // 通用通道（CreateTensor），TensorManager 零改动。
@@ -59,6 +60,7 @@ std::size_t LinearStatePool::TensorCount() const noexcept
 
 Status LinearStatePool::EnsureStateTensor(int layer, StateKind kind, const TensorDesc& desc)
 {
+    PerfSpan perf("linear_state.ensure_tensor");
     std::lock_guard<std::mutex> lk(mtx_);
     const int group = GroupIndex(layer);
     if (group < 0) {
@@ -117,6 +119,7 @@ Status LinearStatePool::EnsureStateTensor(int layer, StateKind kind, const Tenso
 
 Status LinearStatePool::ResetLane(SlotId slot)
 {
+    PerfSpan perf("linear_state.reset_lane");
     std::lock_guard<std::mutex> lk(mtx_);
     for (std::size_t group = 0; group < tensors_.size(); ++group) {
         for (auto& t : {tensors_[group].first, tensors_[group].second}) {

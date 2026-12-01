@@ -1,3 +1,5 @@
+#include "utils/perf_trace.h"
+#include "utils/memory_trace.h"
 // ═══════════════════════════════════════════════════════════════════════════
 // TextEmbedding 实现（SR20260828001，DESIGN v0.3）。
 // 内部帮手（不出公开头）：
@@ -225,12 +227,15 @@ public:
         ::madvise(map, map_len, MADV_SEQUENTIAL); // 内核顺序预读替代 stream 两跳
 #endif
         out->reset(new MmapTableSource(map, map_len, map_head, row_bytes));
+        MemoryTrace::Get().Record("alloc", file_offset == 0 ? "embedding.mapped" : "identity.mapped",
+                                 out->get(), static_cast<std::int64_t>(map_len));
         return Status();
     }
     ~MmapTableSource() override
     {
         if (map_ != nullptr)
             ::munmap(map_, len_);
+        MemoryTrace::Get().Record("free", "mapping", this, 0);
     }
     MmapTableSource(const MmapTableSource&) = delete;
     MmapTableSource& operator=(const MmapTableSource&) = delete;
@@ -302,7 +307,10 @@ private:
 // ═══════════════════════ M-01 façade ═══════════════════════════════════════
 
 TextEmbedding::TextEmbedding() = default;
-TextEmbedding::~TextEmbedding() = default;
+TextEmbedding::~TextEmbedding() {
+    if (scale_data_) MemoryTrace::Get().Record("free", "embedding.scale", scale_data_.get(), 0);
+    if (identity_scale_data_) MemoryTrace::Get().Record("free", "identity.scale", identity_scale_data_.get(), 0);
+}
 
 TextEmbedding::TextEmbedding(TextEmbedding&& other) noexcept
     : source_(std::move(other.source_)),
@@ -324,6 +332,8 @@ TextEmbedding::TextEmbedding(TextEmbedding&& other) noexcept
 TextEmbedding& TextEmbedding::operator=(TextEmbedding&& other) noexcept
 {
     if (this != &other) {
+        if (scale_data_) MemoryTrace::Get().Record("free", "embedding.scale", scale_data_.get(), 0);
+        if (identity_scale_data_) MemoryTrace::Get().Record("free", "identity.scale", identity_scale_data_.get(), 0);
         source_ = std::move(other.source_);
         scale_data_ = std::move(other.scale_data_);
         cfg_ = std::move(other.cfg_);
@@ -438,6 +448,7 @@ Status EmbeddingConfig::FromSection(const std::string& weights, const std::strin
 
 Status TextEmbedding::Load(const EmbeddingConfig& config)
 {
+    PerfSpan perf("load.embedding");
     CANN_LLM_LOGI("embedding.load: start path=%s, vocab_size=%zu, hidden_dim=%zu, "
                   "load_mode=%s, table_type=%d",
                   config.table_path.c_str(), config.vocab_size, config.hidden_dim,
@@ -582,7 +593,10 @@ Status TextEmbedding::Load(const EmbeddingConfig& config)
     // ── 提交（此前所有失败路径均保持未加载态）──
     CANN_LLM_LOGI("embedding.load: success");
     source_ = std::move(source);
+    if (scale_data_) MemoryTrace::Get().Record("free", "embedding.scale", scale_data_.get(), 0);
     scale_data_ = std::move(scale_data);
+    if (scale_data_) MemoryTrace::Get().Record("alloc", "embedding.scale", scale_data_.get(),
+                                              static_cast<std::int64_t>(expected_scale));
     cfg_ = config;
     row_bytes_ = row_bytes;
     groups_ = groups;
@@ -592,6 +606,7 @@ Status TextEmbedding::Load(const EmbeddingConfig& config)
 
 Status TextEmbedding::LoadTokenIdentity(const EmbeddingConfig& config)
 {
+    PerfSpan perf("load.token_identity");
     CANN_LLM_LOGI("embedding.load_identity: start path=%s, vocab_size=%zu, row_width=%zu, "
                   "load_mode=%s, identity_type=%d",
                   config.table_path.c_str(), config.vocab_size, config.token_identity_row_width,
@@ -750,7 +765,10 @@ Status TextEmbedding::LoadTokenIdentity(const EmbeddingConfig& config)
     // ── 提交（此前所有失败路径均保持 identity 未加载态）──
     CANN_LLM_LOGI("embedding.load_identity: success");
     identity_source_ = std::move(source);
+    if (identity_scale_data_) MemoryTrace::Get().Record("free", "identity.scale", identity_scale_data_.get(), 0);
     identity_scale_data_ = std::move(scale_data);
+    if (identity_scale_data_) MemoryTrace::Get().Record("alloc", "identity.scale", identity_scale_data_.get(),
+                                                       static_cast<std::int64_t>(expected_scale));
     identity_cfg_ = config;
     identity_row_bytes_ = identity_row_bytes;
     identity_loaded_ = true;
@@ -806,6 +824,7 @@ Status TextEmbedding::FillInputs(const std::vector<std::shared_ptr<ITensorBuffer
                                  const std::unordered_map<std::string, size_t>& name_index, EmbeddingPath path,
                                  const TokenId* ids, size_t count)
 {
+    PerfSpan perf("embedding.fill", count);
     if (count == 0)
         return Status();
     if (ids == nullptr)
@@ -962,6 +981,7 @@ Status TextEmbedding::FillTokenIdentitySlot_(const std::vector<std::shared_ptr<I
                                              const std::unordered_map<std::string, size_t>& name_index,
                                              const TokenId* ids, size_t count)
 {
+    PerfSpan perf("embedding.identity", count);
     if (!identity_loaded_)
         return Status(); // 未启用（零行为变化，旧图/未配置）
 

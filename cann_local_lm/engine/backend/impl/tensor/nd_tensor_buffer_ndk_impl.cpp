@@ -2,6 +2,7 @@
  * Copyright 2024-2024 Huawei Technologies Co., Ltd
  */
 #include "nd_tensor_buffer_ndk_impl.h"
+#include "utils/memory_trace.h"
 
 #include <functional>
 #include "infra/assertion.h"
@@ -13,16 +14,23 @@
 #include "model_manager/general_model_manager/ndk/hiai_ndk/hiai_ndk_nncore.h"
 namespace hiai {
 
-NDTensorBufferNDKImpl::NDTensorBufferNDKImpl(NN_Tensor* nnTensor) : nnTensor_(nnTensor) {}
+NDTensorBufferNDKImpl::NDTensorBufferNDKImpl(NN_Tensor* nnTensor) : nnTensor_(nnTensor) {
+    if (cann_local_lm::engine::MemoryTrace::Get().Enabled())
+        cann_local_lm::engine::MemoryTrace::Get().Tensor(this, GetSize(), desc_);
+}
 
 NDTensorBufferNDKImpl::NDTensorBufferNDKImpl(NN_Tensor* nnTensor, const NDTensorDesc& desc)
     : desc_(desc), nnTensor_(nnTensor)
-{}
+{
+    if (cann_local_lm::engine::MemoryTrace::Get().Enabled())
+        cann_local_lm::engine::MemoryTrace::Get().Tensor(this, GetSize(), desc_);
+}
 
 NDTensorBufferNDKImpl::~NDTensorBufferNDKImpl()
 {
     if (nnTensor_ != nullptr) {
         HIAI_NDK_NNTensor_Destroy(&nnTensor_);
+        cann_local_lm::engine::MemoryTrace::Get().Record("free", "tensor", this, 0);
     }
 }
 

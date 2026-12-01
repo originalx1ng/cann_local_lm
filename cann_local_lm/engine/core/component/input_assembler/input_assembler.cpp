@@ -1,3 +1,4 @@
+#include "utils/perf_trace.h"
 // InputAssembler 实现（v0.13：按 name→index 填 position_ids/new_kv_cache_pos/attention_mask；
 // gemma4 双 bool mask 扩展见 docs/mask_fill.md / mask_fill_detail.md）。
 // gemma4 可选工位 output_pos（logits 裁剪行号）填充见 docs/mask_fill.md §4——图带则填。
@@ -162,6 +163,7 @@ Status WriteMaskTyped(const std::shared_ptr<ITensorBuffer>& t, const std::vector
 Status WriteMask(const std::shared_ptr<ITensorBuffer>& t, const std::vector<int32_t>& q_abs, std::size_t rows,
                  std::size_t width, int window, MaskRing ring, const KvCachePool* pool)
 {
+    PerfSpan perf("mask.fill", rows * width);
     if (!t || !t->GetData() || width == 0)
         return Status::INVALID_STATE;
     const DataType dt = t->GetTensorDesc().dataType;
@@ -338,6 +340,7 @@ Status InputAssembler::AssemblePrefill(SlotId slot, std::size_t chunk_len,
                                        std::vector<std::shared_ptr<ITensorBuffer>>& tensors,
                                        const std::unordered_map<std::string, std::size_t>& name_index)
 {
+    PerfSpan perf("assemble", chunk_len);
     if (!pool_)
         return Status::INVALID_STATE;
     if (slot < 0)
@@ -563,6 +566,7 @@ Status InputAssembler::AssembleDecode(const std::vector<SlotId>& slots,
                                       std::vector<std::shared_ptr<ITensorBuffer>>& tensors,
                                       const std::unordered_map<std::string, std::size_t>& name_index)
 {
+    PerfSpan perf("assemble", slots.size());
     if (!pool_)
         return Status::INVALID_STATE;
     if (slots.empty())

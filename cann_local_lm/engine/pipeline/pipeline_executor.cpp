@@ -1,3 +1,5 @@
+#include "utils/perf_trace.h"
+#include "utils/memory_trace.h"
 #include "pipeline/pipeline_executor.h"
 
 #include "infra/log.h"
@@ -473,6 +475,7 @@ std::unique_ptr<TokenizerBase> MakeTokenizer(const TokenizerConfig& cfg, Algorit
 {
     std::unique_ptr<TokenizerBase> tok;
     if (!cfg.tokenizer_file.empty()) {
+        PerfSpan tokenizer_perf("load.tokenizer");
         const std::int64_t start = NowUs();
         Status st = TokenizerFactory::create(algo, cfg, &tok);
         const std::int64_t elapsed = NowUs() - start;
@@ -821,6 +824,7 @@ AutoregressivePipelineExecutor::AutoregressivePipelineExecutor(const ModelArtifa
       preprocessor_(/*tokenizer=*/nullptr, &text_embedding_, parsed_->prefill_chunk_size),
       scheduler_(&prefill_executor_, &decode_executor_, &preprocessor_, &text_embedding_, parsed_->decode_batch_size)
 {
+    PerfSpan perf("load.pipeline");
     // ① async 解析 tokenizer.json（与 KV 池构造/执行器 Load 天然并行——
     //    MakeTokenizer 只读 parsed_->tokenizer 配置与 tokenizer.json 文件，
     //    与 executor Load/KV 池构造无共享写）。RAII guard：任何 return
@@ -1147,11 +1151,14 @@ Status AutoregressivePipelineExecutor::InitEmbedding_(const EmbeddingConfig& con
 
 Status AutoregressivePipelineExecutor::CreateContext(Context* out)
 {
+    PerfSpan perf("context.create");
     if (!out)
         return Status::INVALID_ARGUMENT;
 
     ContextId id;
     id.value = next_context_id_.fetch_add(1, std::memory_order_relaxed);
+    PerfContext memory_context("context_create", id.value);
+    MemoryScope memory_scope("context.create.before", "context.create.after");
 
     auto ctx = Context::CreateWithId(id);
 
@@ -1239,6 +1246,9 @@ Status AutoregressivePipelineExecutor::CreateContext(Context* out)
 
 Status AutoregressivePipelineExecutor::SetContext(ContextId cid)
 {
+    PerfContext memory_context("context_set", cid.value);
+    MemoryScope memory_scope("context.set.before", "context.set.after");
+    PerfSpan perf("context.set");
     std::optional<ContextId> prev;
     {
         std::lock_guard<std::mutex> lk(context_mtx_);
@@ -1304,6 +1314,8 @@ Status AutoregressivePipelineExecutor::SetContext(ContextId cid)
 
 Status AutoregressivePipelineExecutor::DestroyContext(ContextId cid)
 {
+    PerfContext memory_context("context_destroy", cid.value);
+    MemoryScope memory_scope("context.destroy.before", "context.destroy.after");
     // S7：在飞请求存在 → 显式拒绝（Q5 用户裁定；不再隐式 Cancel——带在飞
     // 销毁是调用方时序错误）。S8：已销毁幂等 SUCCESS。
     {
@@ -1402,6 +1414,8 @@ Status AutoregressivePipelineExecutor::GenerateAsync(const Prompt& prompt, const
         active_generates_.insert(cid);
     }
 
+    PerfContext submit_context("submit", cid.value);
+    PerfSpan submit_perf("request.submit", prompt.text.size());
     // RAII 清理：异常/失败路径清除 active 标记
     auto clear_active = [&]() {
         std::lock_guard<std::mutex> lk(context_mtx_);
@@ -1525,6 +1539,22 @@ Status AutoregressivePipelineExecutor::GenerateAsync(const Prompt& prompt, const
                   "input=%zu lcp=%zu wrapped=%d",
                   static_cast<unsigned long long>(cid.value), reusable > 0 ? 1 : 0, reusable, mstats.history_len,
                   prompt_ids.size(), mstats.lcp, mstats.wrapped ? 1 : 0);
+
+    // Opt-in profiling: record the settled cache decision, including ResumeSlot
+    // fallback. Counts are tokens/flags, not durations or memory byte counts.
+    if (PerfTrace::Get().Enabled()) {
+        const auto stamp = NowUs();
+        auto metric = [&](const char* name, long long value) {
+            PerfTrace::Get().Add(name, PerfCurrent(), stamp, stamp, value);
+        };
+        metric("cache.input_tokens", static_cast<long long>(prompt_ids.size()));
+        metric("cache.history_tokens", static_cast<long long>(mstats.history_len));
+        metric("cache.lcp_tokens", static_cast<long long>(mstats.lcp));
+        metric("cache.reused_tokens", static_cast<long long>(reusable));
+        metric("cache.prefill_tokens", static_cast<long long>(prompt_ids.size() - reusable));
+        metric("cache.hit", reusable > 0 ? 1 : 0);
+        metric("cache.wrapped", mstats.wrapped ? 1 : 0);
+    }
 
     // 增量切块（R8/REQ-6）：仅作用 [reusable, len)；二次调用传 ids 直切
     // （tokenizer 不复发——此处 ids 为 encode 全量产物切片，纯 host 操作）
@@ -1658,6 +1688,8 @@ void AutoregressivePipelineExecutor::RunLoop()
                 continue;
             }
 
+            PerfContext post_context(out.is_prefill ? "prefill_sample" : "decode_sample", req->context_id.value, req->token_ids.size());
+            PerfSpan post_perf("postprocess");
             // 采样
             TokenId token = 0;
             if (!out.logits) {
@@ -1751,6 +1783,7 @@ void AutoregressivePipelineExecutor::RunLoop()
             // 字面量、token_ids 含——拼入恒空，直接跳过省一次查表）
             std::string text_piece;
             if (tokenizer_ && !eos_hit) {
+                PerfSpan detokenize_perf("tokenizer.decode");
                 DecodeOptions dec_opts;
                 dec_opts.skip_special_tokens = false;
                 Status dec_st = tokenizer_->decode({static_cast<int>(token)}, dec_opts, &text_piece);
@@ -1828,6 +1861,7 @@ void AutoregressivePipelineExecutor::RunLoop()
             // before publishing completion; stop/EOS tokens remain suppressed.
             if (req->callback && (!stop_hit || finish_reason == FinishReason::MaxTokens)) {
                 try {
+                    PerfSpan callback_perf("callback");
                     req->callback(token, text_piece);
                 } catch (const std::exception& e) {
                     CANN_LLM_LOGW("postprocess.callback: user callback threw (%s), swallowed", e.what());

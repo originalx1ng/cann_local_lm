@@ -1,3 +1,4 @@
+#include "utils/perf_trace.h"
 #include "pipeline/preprocessor.h"
 #include "infra/log.h"
 #include "utils/common_utils.h"
@@ -17,6 +18,7 @@ Preprocessor::Preprocessor(TokenizerBase* tokenizer, TextEmbedding* text_embeddi
 Status Preprocessor::PreparePrefill(const Prompt& prompt, std::vector<std::vector<TokenId>>* out_chunks,
                                     std::size_t reusable, std::vector<TokenId>* out_ids)
 {
+    PerfSpan perf("tokenize_and_chunk");
     if (!out_chunks)
         return Status::INVALID_ARGUMENT;
     out_chunks->clear();
@@ -32,7 +34,9 @@ Status Preprocessor::PreparePrefill(const Prompt& prompt, std::vector<std::vecto
     EncodeOptions enc_opts;
     enc_opts.add_special_tokens = true;
     std::vector<int> ids;
+    PerfSpan encode_perf("tokenizer.encode", prompt.text.size());
     Status st = tokenizer_->encode(prompt.text, enc_opts, &ids);
+    encode_perf.Stop();
     if (!st.ok()) {
         CANN_LLM_LOGE("preprocess.prefill: encode failed (st=%d)", st.code);
         return st;

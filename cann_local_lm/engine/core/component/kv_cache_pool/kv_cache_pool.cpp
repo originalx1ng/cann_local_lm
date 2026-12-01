@@ -1,3 +1,4 @@
+#include "utils/perf_trace.h"
 // KvCachePool 实现（Cache_pool_simplify.md R1-R3+T1 + ADR-0002
 // Session/SetContext：模板池 desc 账本 + 薄壳转发）。
 // 构造期：槽位/层表/期望值记账（不申请 tensor、不开显存）。建点双轨
@@ -249,6 +250,7 @@ bool KvCachePool::DescLedgerComplete() const noexcept
 
 Status KvCachePool::EnsureKvTensor(int layer, bool is_value, const TensorDesc& desc)
 {
+    PerfSpan perf("kv.ensure_tensor");
     // Context 池建 tensor 原语（ADR-0002 建点：CreateContext；原 Load 调用点
     // 已改 EnsureKvDesc 记账）。
     int pos = -1;
@@ -297,6 +299,7 @@ Status KvCachePool::EnsureKvTensor(int layer, bool is_value, const TensorDesc& d
 
 Status KvCachePool::AllocKvSlot(SlotId* out)
 {
+    PerfSpan perf("kv.alloc_slot");
     if (!out)
         return Status::INVALID_ARGUMENT;
     std::lock_guard<std::mutex> lk(mtx_);
@@ -351,6 +354,7 @@ Status KvCachePool::FreeKvSlot(SlotId id)
 
 Status KvCachePool::Advance(SlotId id, std::size_t n)
 {
+    PerfSpan perf("kv.advance", n);
     std::lock_guard<std::mutex> lk(mtx_);
     if (id < 0 || static_cast<std::size_t>(id) >= slots_.size())
         return Status::FAILURE;

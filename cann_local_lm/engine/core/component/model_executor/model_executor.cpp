@@ -1,3 +1,5 @@
+#include "utils/perf_trace.h"
+#include "utils/memory_model.h"
 // ModelExecutor 实现（v0.13：builtModel 改用 backend/api built_model.h——
 // 参考 framework model_executor_for_generation.cpp 的 modelManager 流程）。
 // Load: CreateModelManager → CreateBuiltModel → RestoreFromBuffer/RestoreFromFile
@@ -423,6 +425,10 @@ Status ModelExecutor::Load(const ArtifactSource& omc, const std::string& weight,
     // 加载耗时观测：graph 段 = 自此起至工位建立完毕（含
     // restore/init/descs/修正/tensor 申请/池绑定）；weights 段 = InitWeights。
     // 仅成功路径输出（失败路径的信息不完整、无观测价值，log.h 无级联抑制）。
+    PerfContext load_context(seq_len > 1 ? "load_prefill" : "load_decode");
+    MemoryScope memory_scope("model.load.before", "model.load.after");
+    PerfSpan load_perf("load.model");
+    PerfSpan graph_perf("load.graph_and_tensors");
     const std::int64_t graph_start = NowUs();
 
     // 1) CreateModelManager（backend 工厂，NDK 通路；无参——设备路由在 backend
@@ -828,6 +834,8 @@ Status ModelExecutor::Load(const ArtifactSource& omc, const std::string& weight,
 
     // 6) 加载权重（图与权重分离模型；Init 只加载图结构，权重经 InitWeights 单独加载）
     if (!weight.empty()) {
+        graph_perf.Stop();
+        PerfSpan weight_perf("load.weights");
         const std::int64_t weights_start = NowUs();
         CANN_LLM_LOGI("perf.load.graph: phase=%s elapsed=%.3f ms", seq_len > 1 ? "prefill" : "decode",
                       UsToMs(weights_start - graph_start));
@@ -840,6 +848,7 @@ Status ModelExecutor::Load(const ArtifactSource& omc, const std::string& weight,
         }
         CANN_LLM_LOGI("perf.load.weights: phase=%s elapsed=%.3f ms", seq_len > 1 ? "prefill" : "decode",
                       UsToMs(NowUs() - weights_start));
+        TraceModelWeights(*model_manager_, weight);
     } else {
         // 无权重路径（图权重合一/测试形态）：graph 段耗时在此收口
         CANN_LLM_LOGI("perf.load.graph: phase=%s elapsed=%.3f ms", seq_len > 1 ? "prefill" : "decode",
@@ -900,6 +909,7 @@ Status ModelExecutor::SetInputData(const std::shared_ptr<ITensorBuffer>& data)
 
 Status ModelExecutor::Forward(const ForwardOptions& opts)
 {
+    PerfSpan perf("forward", opts.chunk_len);
     if (!static_cast<bool>(*this)) {
         CANN_LLM_LOGW("executor.forward: executor not ready (model not loaded or pool/assembler missing)");
         return Status::FAILURE; // A2:未加载返 FAILURE(非 INVALID_STATE)— bbit 契约只认 SUCCESS/FAILURE
@@ -915,6 +925,7 @@ Status ModelExecutor::Forward(const ForwardOptions& opts)
 
     std::lock_guard<std::mutex> lk(forward_mutex_);
 
+    PerfSpan assemble_perf("forward.assemble");
     Status st;
     if (opts.chunk_len > 1) {
         if (opts.slots.size() != 1) {
@@ -925,6 +936,8 @@ Status ModelExecutor::Forward(const ForwardOptions& opts)
     } else {
         st = assembler_->AssembleDecode(opts.slots, input_tensors_, input_name_index_);
     }
+    assemble_perf.Stop();
+    PerfSpan diagnostic_perf("forward.diagnostics_before");
     // assemble 失败细节由 InputAssembler 记录（缺工位名/KV 光标越界），此处不重复记。
     if (!st.ok())
         return st;
@@ -979,7 +992,17 @@ Status ModelExecutor::Forward(const ForwardOptions& opts)
     const std::size_t dump_round = NextDumpRound();
     DebugDumpTensors(input_tensors_, "in", dump_mode, dump_round, pool_);
 
+    diagnostic_perf.Stop();
+    MemoryTrace::Get().Snapshot("backend.before");
+    PerfSpan run_perf("backend.run_sync");
     auto be_st = model_manager_->Run(input_tensors_, output_tensors_);
+    run_perf.Stop();
+    if (PerfTrace::Get().Enabled()) {
+        const auto stamp = NowUs();
+        PerfTrace::Get().Add("backend.return_status", PerfCurrent(), stamp, stamp, static_cast<int>(be_st));
+    }
+    MemoryTrace::Get().Snapshot("backend.after");
+    PerfSpan after_perf("forward.diagnostics_after");
 
     DebugDumpTensors(output_tensors_, "out", dump_mode, dump_round, pool_);
     if (dfx_)
