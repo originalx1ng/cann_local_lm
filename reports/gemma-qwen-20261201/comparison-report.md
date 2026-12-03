@@ -1,6 +1,6 @@
 # Gemma 与 Qwen3.5 trace 对比报告
 
-分析日期：2026-12-01。Gemma 已按用户确认改用 `Gemma4-X90/perf/results/dialogue-250ms-20261130-173030`；Qwen3.5 使用 `Qwen3.5-0.8B-X90/perf/results/dialogue-250ms-20261201-115917`。最初误填的 114430 目录实际也是 Qwen，未纳入本报告。
+分析日期：2026-12-01。最终版本整理于 2026-12-03。Gemma 已按用户确认改用 `Gemma4-X90/perf/results/dialogue-250ms-20261130-173030`；Qwen3.5 使用 `Qwen3.5-0.8B-X90/perf/results/dialogue-250ms-20261201-115917`。最初误填的 114430 目录实际也是 Qwen，未纳入本报告。
 
 ## 核心结论
 
@@ -106,6 +106,6 @@ Qwen 的 Conv / Recurrent 状态有效载荷分别 0.84375 / 9 MiB；Gemma 有�
 
 ## 文件与复核
 
-[Gemma 完整报告](gemma-report.html)；[Qwen3.5 完整报告](qwen-report.html)；[场景对比 CSV](comparison-scenarios.csv)；[机器可读摘要和来源哈希](analysis-summary.json)；[可复现脚本](build_reports.py)。
+[Gemma 完整报告](gemma-report.md)；[Qwen3.5 完整报告](qwen-report.md)。两份单模型报告均包含逐请求明细和原始证据校验值。
 
 所有阶段指标由原始事件重新核对；32 个请求的 Prefill / Decode / RunSync / Sampling 均与原始逐请求 CSV 一致，内存分项守恒和分配释放匹配检查通过。图中保留真实时间点，未用插值填补采样空档。

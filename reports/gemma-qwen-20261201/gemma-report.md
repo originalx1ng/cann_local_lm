@@ -1,6 +1,6 @@
 # Gemma trace 性能与内存分析报告
 
-分析日期：2026-12-01。原始目录：`A:/code/MoE建模/Gemma4-X90/perf/results/dialogue-250ms-20261130-173030`。报告仅新增派生文件，不修改原始 trace。
+分析日期：2026-12-01。原始目录：`A:/code/MoE建模/Gemma4-X90/perf/results/dialogue-250ms-20261130-173030`。最终版本整理于 2026-12-03；原始 trace 保持不变。
 
 ## 主要发现
 
@@ -187,6 +187,22 @@ Gemma 平均采样间隔在目标 5% 容差内，仍有偶发漏点。部分 KV 
 | 15 | 长对话 R2/1 | 469/416/24 | 1,311.491 | 1,189.973 | 43,910.505 | 811.121 | 100.966 | 0.651 | 46,012.565 |
 | 16 | 长对话 R3（摘要）/1 | 143/0/24 | 4,518.907 | 4,370.594 | 50,543.938 | 840.014 | 102.802 | 98.145 | 55,857.348 |
 
-派生数据：[逐请求 CSV](gemma-requests-derived.csv)、[分阶段内存 CSV](gemma-stage-memory.csv)。原始证据：memory-events.csv、memory-metrics.csv、memory-tokens.csv、memory-memory.csv、memory-clock.csv、memory-composition-250ms.csv、deployed-model.json、profile_dialogue.cpp 与 global-trace.json。完整原始目录见报告开头。
+原始证据：memory-events.csv、memory-metrics.csv、memory-tokens.csv、memory-memory.csv、memory-clock.csv、memory-composition-250ms.csv、deployed-model.json、profile_dialogue.cpp 与 global-trace.json。完整原始目录见报告开头。
 
-生成脚本：[build_reports.py](build_reports.py)；数值与来源哈希：[analysis-summary.json](analysis-summary.json)。
+
+### 原始证据校验值
+
+以下 SHA256 为本次分析记录的原始文件校验值；文件位于报告开头所列采集目录。
+
+| 文件 | SHA256 |
+|---|---|
+| `capture.json` | `c456608954bd56361b57a0e731a5a6ed7fc5a4e7f21be71bb26aaf9d9dacc234` |
+| `deployed-model.json` | `ff5bb575c46ab1491b6105e39af696e556d72c68a814b730c67205c923ffd74e` |
+| `global-trace.json` | `ee290d06533fd4bbb7c38801d3031397e0645e48a3714d757190985bea671a75` |
+| `memory-events.csv` | `2f6004ee61b33d63c8f593ba145fb48c1bf009941a6c32d57a4f328cd7aa37d0` |
+| `memory-metrics.csv` | `30ff3008e2f7d8c51094ffb7ab3f9e405d6bdd2d72f2625c3fa92d98808b6308` |
+| `memory-tokens.csv` | `823fd54bc6b891e60fd56c49a55d4b2843ffb0c9c845d0da9b3d56b486d111d4` |
+| `memory-memory.csv` | `617f660fb340916fb318381e0a35207b10a8e7dbc39b5e0670a5ef10d22deb37` |
+| `memory-clock.csv` | `a3979da5bc87d77570d80085ecd32ca1d6bef8463564530bd35a25d89119751b` |
+| `memory-composition-250ms.csv` | `bf2acde78c0130fe3f0b6245176eb6db78df544a9eb24e0ccff7e9f00f066cb8` |
+| `profile_dialogue.cpp` | `25a3903d9cc7477798b60d027ed730cfa0fff777e59369cd03b32960f514f6b5` |

@@ -1,6 +1,6 @@
 # Qwen3.5-0.8B trace 性能与内存分析报告
 
-分析日期：2026-12-01。原始目录：`A:/code/MoE建模/Qwen3.5-0.8B-X90/perf/results/dialogue-250ms-20261201-115917`。报告仅新增派生文件，不修改原始 trace。
+分析日期：2026-12-01。原始目录：`A:/code/MoE建模/Qwen3.5-0.8B-X90/perf/results/dialogue-250ms-20261201-115917`。最终版本整理于 2026-12-03；原始 trace 保持不变。
 
 ## 主要发现
 
@@ -19,6 +19,100 @@
 模型配置摘录：`{"model_type": "qwen3_5", "hidden_size": 1024, "num_hidden_layers": 24, "kv_cache_max_len": 2048, "kv_cache_type": "fp16", "prefill_len": [64]}`。不同采集的 tokenizer、输出、引擎构建和缓存策略不同；本报告描述该次诊断运行。
 
 Qwen3.5 的 4 次 R2 保留 Context／缓冲分配，但 reused_tokens 全为 0。线性注意力路径关闭 prompt cache，每个请求重置线性状态并全量 prefill；不能把 R2 看作缓存命中。输出为 18–24 token，部分因终止标记提前结束。
+
+## 算子适配：实现方式、验证范围与潜在问题
+
+本章补充于 **2026-12-02**，依据本地 converter、Ascend C kernel、2026-11-30 单算子验收和 2026-12-01 native-v6 整图记录。这里的“适配”包括自定义计算 kernel、GE 转换规则、状态接口和编译打包。五类自定义算子已接入整图，native-v6 有成功的 CPU/NPU 生成对照，但记录明确为 **功能冒烟通过、稳定性验收未通过**。本次只补充分析，没有重新编译模型或重跑真机精度测试。[整图说明与历史验收](../../examples/x90_models/qwen3_5/README.md)
+
+### 适配背景与版本口径
+
+本次目标是 Qwen3.5-0.8B 的 24 层文本模型：18 层线性注意力、6 层全注意力，batch=1、prefill=64、decode=1、KV 容量 2048。权重和状态以 FP16 为主，GDN 的 gate 输入及内部累加使用 FP32；视觉路径和其他模型尺寸未包含在验收内。
+
+2026-11-27 的原始编译记录中，`ChunkGatedDeltaRule`、`Conv2DV2`、`L2Normalize`、`SoftplusV2`、`Swish` 分别有 18、18、36、18、60 个节点无法分配执行引擎。后续即使生成了 OMC，也曾有 `Sigmoid`／`SplitV` 共 48 个节点落入 AICPU，使该移动端运行链路无法创建 executor。因此要同时解决“可编译”“可加载”和“数值正确”，不能只检查 OMC 文件是否存在。初始记录位于本地工程 `A:/code/MoE建模/Qwen3.5-0.8B-X90/README.md` 与 `operator-audit.json`，未包含在本 GitHub 仓库中。
+
+下表的节点数来自 **native-v6 最终 OMC 审计**，不是原始导出图，也不是 trace 中的执行次数。两个图各有 150 个五类自定义算子节点；prefill / decode 的 AIcoreEngine 节点总数分别为 1081 / 967，`cpu_nodes=[]`，状态输入接口检查通过。GE_LOCAL、RTS 还有常量、数据和控制节点；“无 AICPU 回退”不表示 tokenizer、embedding 查表或采样等主机工作消失。[native-v6 审计与验收 JSON](../../examples/x90_models/qwen3_5/reports/2026-12-01.json)
+
+采集保存了引擎二进制和插桩源码摘要，但没有记录可与 native-v6 审计逐一核对的 OMC SHA256。因此本章说明该工程 native-v6 的实现与验收证据，不声称已对 trace 实际加载的 OMC 完成逐字节版本绑定。部分 11-30 README 的“尚未接入整图”是当时状态，不能覆盖 12-01 的后续验收；同样，早期单算子通过也不能代替后续修改的回归。
+
+### 五类自定义计算算子
+
+| 原始算子／作用 | X90 实际节点；prefill / decode 数量 | 适配方式 | 支持边界与注意事项 |
+|---|---|---|---|
+| Gated Delta Rule：线性注意力状态更新 | `ChunkGatedDeltaRule`；18 / 18 | 保留生产 GE 名称、输入顺序和 `scale_value` ABI，新增 X90 Ascend C kernel、Host shape/dtype 推导及 tiling。每个 head 分配一个 block，共 16 个 block；每次驻留 16 行 FP32 state，按有效 token 递推。 | 仅 B=1、H=16、Dk=Dv=128、T=1/64、ND 连续布局。Q/K/V/beta/state 为 FP16，g 为 FP32，长度为 INT32。名称中有 Chunk，但当前 prefill 不是并行分块算法。 |
+| SiLU / Swish：门控与激活 | `X90Swish`；60 / 60 | converter 将 `aten.silu` 指向自定义节点；kernel 以 FP32 实现 `x / (1 + exp(-x))`，回写原 dtype。256 元素一块，尾部用 DataCopyPad。 | 支持静态正维度 FP16/FP32；已覆盖非整块尾部及大幅正负有限输入，不能推广为所有特殊浮点输入均已验收。 |
+| SoftplusV2：生成 GDN 衰减 gate | `X90Softplus`；18 / 18 | 使用稳定形式 `(max(z,0) + log1p(exp(-abs(z)))) / beta`，z=beta*x；当 z 严格大于 threshold 时返回 x。小 e 分支使用 `e-e²/2+e³/3` 近似 log1p(e)，避免小值消减。 | FP16/FP32，beta 必须有限且大于 0，threshold 必须有限。此处保留 FP32 计算对 gate 精度重要。 |
+| L2Normalize：GDN 的 Q/K 归一化 | `X90L2Normalize`；36 / 36 | 实现 `x * rsqrt(sum(x*x) + eps)`；FP32 平方和与 ReduceSum，Rsqrt 后做两次牛顿修正。epsilon 加在平方和上，不能改成 max(sum,eps)。 | 归约轴宽度最多 256，支持正负轴和非末轴；当前模型为 D=128。Host 设置单 block，非末轴使用标量访问，属于正确性优先实现。 |
+| Conv2DV2 所承载的逐通道 Conv1D | `X90DepthwiseConv1D`；18 / 18 | converter 识别 `[B,C,L]` 输入、`[C,1,4]` 权重、groups=C，转为直接四路 FP32 乘加，支持可选 bias、边界补零及非对齐长度输出。 | 仅 kernel=4、stride=dilation=1、padding=0/3；不是通用 Conv2D 替代。因果截断、历史拼接和 Conv 状态截取由模型层共同完成。 |
+
+这五类中，GDN 使用 vendor `cann_local_lm_x90_gdn`，另外四类使用 `cann_local_lm_x90_simple`。工程中的自定义 Add 是单算子开发起点；native-v6 审计显示模型使用普通 `Add`，不能把 `X90Add` 也列成此次整图实际使用的自定义节点。四种简单算子与 GDN 的 Host 都声明其自身 workspace 为 0；这不代表整图 backend 不需要 workspace。
+
+对应实现：[GDN 接口契约](../../operators/x90/gated_delta_rule/README.md)、[GDN kernel](../../operators/x90/gated_delta_rule/op_kernel/chunk_gated_delta_rule.cpp)、[GDN Host](../../operators/x90/gated_delta_rule/op_host/chunk_gated_delta_rule.cpp)、[四算子 GE 适配器](../../cann_local_lm/converter/export/ge_converters/_x90_simple_ops.py)、[共享 kernel](../../operators/x90/common/simple_kernel.h)、[共享 Host](../../operators/x90/common/simple_host.h)。
+
+### GDN 状态、精度和短 prefill 的适配
+
+Q/K 在调用 GDN 前已分别 L2 归一化，kernel 不重复做归一化。Qwen 的 scale 是 `1/sqrt(128)`。模型侧 recurrent state 的最后两维为 Dk×Dv，算子 ABI 要求 Dv×Dk，调用前后分别做转置；当前两维长度相同并不意味着可以省略语义上的转置。
+
+每个有效 token 的数学顺序如下；S 是 Dv×Dk 状态，g 为对数衰减量：
+
+| 次序 | 运算 |
+|---|---|
+| 1 | `S_decay = exp(g) * S` |
+| 2 | `delta = beta * (v - S_decay @ k)` |
+| 3 | `S_new = S_decay + delta[:,None] * k[None,:]` |
+| 4 | `out = S_new @ (scale * q)` |
+
+kernel 在一次调用内用 FP32 保存和更新 state，输出及 final_state 才回写 FP16。因此一次 T=64 和连续 64 次 T=1 的 state 舍入边界不同，不应要求逐位一致。验收使用独立 recurrent oracle，并按调用边界进行 FP16 舍入；仓内融合 CPU fallback 仍有忽略显式 scale、final_state dtype 与 fake 声明不一致的问题，不宜作为唯一标杆。[融合 CPU fallback](../../cann_local_lm/models/fused_ops/chunk_gated_delta_rule.py)
+
+**尾块不能把 padding 当成有效历史。** 旧图固定推进 64 步，并截取补齐块末尾的 Conv state。历史 17-token 复现中，有效位置输出误差只有 5.96e-8，但下一步 decode 最大绝对误差达到 0.450613，说明仅比当前输出会漏掉状态错误。修正后，wrapper 从已有 `output_pos + 1` 得到本块 `actual_seq_lengths`；GDN 只推进有效 token，无效输出置零，长度为 0 时保持原 state；Conv state 按真实末位置动态 Gather，固定偏移使用 INT32 常量，避免 Range 回退。旧 OMC 必须重新导出编译才能得到这一修复。[短输入修复记录](../../examples/x90_models/qwen3_5/reports/2026-11-30.json)；[export wrapper](../../cann_local_lm/models/qwen3_5/export_wrapper.py)；[模型状态更新](../../cann_local_lm/models/qwen3_5/modeling_qwen3_5.py)
+
+全注意力层实际编号为 3、7、11、15、19、23；导出后需要把紧凑列表下标重命名为真实层号，并将线性状态命名为 `conv_state_in_layer_<层号>` 和 `rstate_in_layer_<层号>`。重命名在 TorchAir 优化后统一作用于图签名、张量表和 GE 连接，避免后续优化恢复旧名字。否则引擎会绑定错 KV，或无法识别线性状态。这是运行接口适配，不是新增计算算子。
+
+### 转换规则与内置算子兼容修正
+
+| 原路径／问题 | 实际适配 | 证据和代价 |
+|---|---|---|
+| Sigmoid 落入 AICPU | `aten.sigmoid → ForeachSigmoid([x])[0]`，补齐输出静态 shape/dtype | native-v6 每图 24 个 ForeachSigmoid；兼容小图有真机对照。 |
+| SplitV 落入 AICPU | split / split_with_sizes 使用已知静态输出大小，拆成 slice | 动态 split 不在此规则支持范围；切片还需应用下面的对齐修正。 |
+| StridedSliceV2 融合及未知 shape 路径不适配 | 使用非 V2 StridedSlice、INT32 参数并预填输出 shape | 保留能安全执行的切片；不能认为所有 StridedSlice 都必须替换。 |
+| 非 32 字节对齐行跨度的切片出现错误值 | 对满足触发条件的静态切片改为 GatherV2 + 常量索引 | 历史最小复现最大误差从 8.189667 降至 0；不是卷积 kernel 本身的必然错误。 |
+| 非对齐历史拼接 ConcatD 出现错误值 | 将拼接轴转到 axis 0，连续拼接后再逆转置；普通 cat 映射 ConcatD 而非 ConcatV2 | 最小复现最大误差从 21.734375 降至 0。新增 Transpose / Gather 会增加图节点及搬运工作。 |
+| 普通矩阵乘、旋转与标量乘的目标实现差异 | mm/matmul → MatMulV3，高维路径 → BatchMatMulV3；RotaryMul → RotaryPositionEmbedding；标量 Muls → Const + Mul | 属于 Kirin converter 规则；native-v6 实际每图有 187 个 MatMulV3、12 个 RotaryPositionEmbedding，审计中没有 BatchMatMulV3。 |
+| KV scatter 前的 TensorMove 不适配 | 直接发 ScatterNdUpdate，并标记副作用防止节点被裁剪 | 依赖现有可变 KV 缓冲语义，扩展其他调用路径时仍需验证 alias 和更新顺序。 |
+| Transpose 输出被误判为未知形状 | converter 显式填写静态输出 shape/dtype | 减少意外落入不适用执行路径的机会。 |
+
+全部规则见 [Kirin/X90 converter](../../cann_local_lm/converter/export/ge_converters/_kirin_converter_patches.py)。首次 native-v4 整图虽然返回成功，仍产生错误文本；修正非对齐 ConcatD / StridedSlice 后，第一层隐藏状态余弦相似度从 **0.698270** 升至 **0.9999929**。这是具体数值故障及修复证据，不能推广为所有形状的内置算子都错误。[第一层诊断和最小复现](../../examples/x90_models/qwen3_5/reports/2026-12-01.json)
+
+还对使用标量 GetValue 的 L2/Conv kernel 输入，以及 GDN 的长度输入增加 DataCacheCleanAndInvalid；它们需要处理 GE 复用 GM 缓冲、上游 DMA/vector 写入与标量 DCache 不一致的问题，并保留 DMA/vector/scalar 间显式同步。该修正不等于下文的偶发旧 logits 问题已经解决。
+
+### 编译、部署与已有验证
+
+转换阶段只针对 KirinX90 启用上述专用替换；编译阶段通过 `ASCEND_CUSTOM_OPP_PATH` 加载 GDN 和四算子 vendor。X90 编译器设置 `must_keep_origin_dtype`，避免 gate 等 FP32 路径被意外降精度，并禁用 operator compiler cache，避免修改 kernel 后误用旧缓存。两份 OMC 都要通过最终执行引擎和状态输入名审计。部署还必须携带同次编译的完整移动端权重文件，不能只按 FileConstant 索引打包。[编译脚本](../../examples/x90_models/qwen3_5/compile.sh)；[编译器选项](../../cann_local_lm/converter/export/csrc/tools/compile_main.cc)
+
+| 验证层级 | 已有记录 | 不能据此推导的结论 |
+|---|---|---|
+| 11-30 四个简单算子 | 19 组 GE 小图 + 4 组生产 EPAIR 用例，合计 23 组真机通过；报告最大绝对误差 FP16 为 1.2207e-4、FP32 为 2.3842e-7 | 不代表任意形状、长序列和完整模型均已正确；当前共享 kernel 已有后续修改。 |
+| 11-30 GDN | 11 组真机通过，含连续 decode、连续 prefill、37 个有效 token、零长度、零 scale、可选 g 和 prefill→decode；输出／状态最大绝对误差分别 3.0518e-5／4.8828e-4 | 这是该版本的有限输入集结果，不能当作最坏误差上界。 |
+| 12-01 GDN / 第一层回归 | cache refresh 后 12 组 GDN 回归通过；真实第一层 GDN 输入的输出／状态误差约 7.6294e-6／8.5163e-4；第一层 hidden 余弦 0.9999929 | 输入分布与状态舍入边界不同，误差不能直接与随机单算子测试横比。 |
+| 12-01 native-v6 整图 | 64-token 完整块、17-token 短输入和 117-token 跨块均有与 CPU 一致的 16-token 贪心结果；跨块三次独立复测共六次同步／异步生成匹配 | 首次跨块同步生成曾失败，稳定性仍未通过；短输入首 logits 余弦约 0.98578，token 一致也不等于 logits 高精度。 |
+| 本报告 12-01 性能 trace | 16/16 个请求返回成功，能完成多轮业务场景 | 这轮不是逐算子精度验收，也没有新的逐步 CPU logits 对照。 |
+
+单算子原始摘要：[四算子验收](../../examples/x90_operators/reports/2026-11-30-simple-ops.json)、[GDN 验收](../../examples/x90_operators/reports/2026-11-30-gdn.json)。整图与后续回归：[12-01 验收](../../examples/x90_models/qwen3_5/reports/2026-12-01.json)。本章源码口径为仓库提交 `332e18a140b78f673982477ef72922c38daef8aa` 中的实现；历史实测版本以各验收摘要记录为准。当前 GDN 和共享 kernel 已有后续修改，不能直接套用 11-30 的通过结论。
+
+### 已知问题、潜在风险与性能影响
+
+| 类型 | 问题及证据边界 | 后续处理方向 |
+|---|---|---|
+| **已发生，根因未解决** | native-v6 首次跨块同步 decode 第 5 步（从 0 计数）整段 logits 与前一步逐字节相同，重复输出 designed。与正确异步运行对比，41 个已 dump 输入和 36 个线性状态输出相同，但当时没有 dump KV，不能归因到某个自定义算子。三次复测未重现，验收仍为 false。 | 补全 KV、logits 写回及同步证据，保留失败样本，做更多独立进程和长序列稳定性测试。 |
+| **代码确认的实现限制** | GDN prefill 按 token 串行、逐行归约并频繁同步；L2 单 block；Conv 使用标量读取和四路累加，Softplus 部分分支使用标量访问。它们是正确性基线，未完成系统性能优化。 | 优先做算子级 profiling，再评估 GDN 分块并行、L2 多 block、Conv 向量化及减少同步；必须复验状态和数值精度。 |
+| **可推断的额外开销，尚未量化** | 对齐修正增加 Transpose / Gather；每个 64-token prefill 块会执行 18 层 GDN 和其他适配算子。现有 trace 只记录整图 RunSync，没有 NPU 算子时间。 | 可以把这些实现列为性能调查对象，不能声称其解释了 RunSync 的某个百分比，或断言 GDN 已被证实为首要瓶颈。 |
+| **数值与覆盖边界** | FP32 内部计算后回写 FP16 的状态会在多次调用间积累舍入；当前整图生成对照仅覆盖 16 个贪心 token。形状只覆盖 B=1、T=1/64，GDN 还固定 head/dim；BF16、更大模型、动态形状、长上下文和视觉输入未获同等验收。 | 测试真实长度 0/1/短于 Conv 窗口/63/64/跨块、多步状态链与长生成；改变形状或 dtype 后重新做契约、编译和真机验证。 |
+| **运行时数据契约** | GDN Host 检查 shape/dtype，但实际长度值由调用方保证 `0 <= L <= T`；kernel 未对越界长度报错。负值可能表现为不推进，过大值可能推进整个分配块，不能把这种行为当作合法输入支持。 | 在图或提交边界检查实际长度，覆盖错误值拒绝测试；保持 output_pos 与有效 token 一致。 |
+| **缓存／会话集成限制** | 当前线性注意力路径关闭 prompt cache；保留 Context 只保留缓冲分配，不会复用前缀计算。恢复会话需要同时恢复 KV、Conv 和 recurrent 状态。 | 不能只打开缓存开关；需要完整状态快照／恢复、失败回滚及跨会话隔离验证。 |
+| **构建与验收版本风险** | 自定义 OPP、converter、Host ABI 和 OMC 必须配套；当前 GDN 和共享 kernel 的 SHA256 已与 11-30 初始单算子摘要不同。 | 每次变更 kernel 后重新编译并审计 OMC，记录最终 OMC／权重／OPP／引擎哈希，重跑相关状态链与整图回归。 |
+
+另有一次兼容小图在输出逐元素正确后以 exit=139 退出，历史栈指向系统库 AppEventProxy／locale 初始化与退出阶段；三次重试正常。这只是系统库退出竞态的线索，不是已证明的自定义 kernel 故障，也不应把正确输出掩盖异常退出。该记录与偶发旧 logits 是两个独立问题。
+
+结合前文性能数据，Qwen 的长输入 prefill 明显偏慢，而 decode 单步仍快于本轮 Gemma。串行 GDN 等实现提供了可检验的优化假设，但设备负载、采样干扰和缓存策略也影响 RunSync；需要算子级实测才能区分。算子支持表中的节点数不能直接换算为耗时占比。
 
 ## 加载、权重与清理
 
@@ -186,6 +280,22 @@ Qwen 本轮平均间隔未达到目标，后期存在约 500 ms 采样段；不�
 | 15 | 长对话 R2/1 | 429/0/18 | 63,195.393 | 62,923.657 | 20,328.315 | 1,344.270 | 214.174 | 0.949 | 84,810.416 |
 | 16 | 长对话 R3（摘要）/1 | 132/0/24 | 25,265.408 | 25,151.294 | 27,282.753 | 1,813.911 | 59.761 | 45.379 | 54,307.719 |
 
-派生数据：[逐请求 CSV](qwen-requests-derived.csv)、[分阶段内存 CSV](qwen-stage-memory.csv)。原始证据：memory-events.csv、memory-metrics.csv、memory-tokens.csv、memory-memory.csv、memory-clock.csv、memory-composition-250ms.csv、deployed-model.json、profile_dialogue.cpp 与 global-trace.json。完整原始目录见报告开头。
+原始证据：memory-events.csv、memory-metrics.csv、memory-tokens.csv、memory-memory.csv、memory-clock.csv、memory-composition-250ms.csv、deployed-model.json、profile_dialogue.cpp 与 global-trace.json。完整原始目录见报告开头。
 
-生成脚本：[build_reports.py](build_reports.py)；数值与来源哈希：[analysis-summary.json](analysis-summary.json)。
+
+### 原始证据校验值
+
+以下 SHA256 为本次分析记录的原始文件校验值；文件位于报告开头所列采集目录。
+
+| 文件 | SHA256 |
+|---|---|
+| `capture.json` | `5de5a0ee059e81386276988f193fe094baf391ddca2eb50f93eb490e15108f03` |
+| `deployed-model.json` | `74e916af288a7a59205a653467a5169266c4c8213a373ab6494906b4d89a60fa` |
+| `global-trace.json` | `6209d9073684000d6f00a80a3100543fd27d9f9bbb5c8df12b546db2b79cee03` |
+| `memory-events.csv` | `12970daf9661435f444b7f8e400be8a0d3444100fdf386affe8bd82bab3ab5db` |
+| `memory-metrics.csv` | `0b4495e95250ace50d4d52e4c10f81da349badf0b7f622264977baaf63b8ea41` |
+| `memory-tokens.csv` | `7de5774241be22f88bf8add9353649a636f47b609f8b9189017ab5975b05b4f7` |
+| `memory-memory.csv` | `07ae3092019242ca56151a1f88cf4aa085820978e1aff767236a2011ae73bfc3` |
+| `memory-clock.csv` | `8e05003a929b68c24a7a54b314d0dc226dd77353842bac2bfd2c52eb9c72c440` |
+| `memory-composition-250ms.csv` | `61de1d9f0ea6483e1be6dcf4735ea7a4b18ecc77e5a275ee3ecbfa71558c53f6` |
+| `profile_dialogue.cpp` | `14951b8feebf7abf8a3c305a37b9c95999b0fe6fbb183d88419e2801eb42f84f` |
