@@ -1,3 +1,11 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
 """Exercise byte boundaries with synthetic strings only; no model required."""
 
 import ctypes as ct
@@ -25,7 +33,9 @@ class StreamingUtf8Test(unittest.TestCase):
                             start = i
                     pieces.append(raw[start:])
                     events = []
-                    callback, _ = _make_callback(lambda t, s: events.append((t, s)))
+                    callback, _ = _make_callback(
+                        lambda t, s, events=events: events.append((t, s))
+                    )
                     for token, piece in enumerate(pieces):
                         emit(callback, token, piece)
                     self.assertEqual("".join(s for _, s in events), text)

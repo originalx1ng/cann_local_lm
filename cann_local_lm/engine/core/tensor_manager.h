@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 // ═══════════════════════════════════════════════════════════════════════════
 // TensorManager — backend 代理枢纽（v0.13：全链路改 hiai NDK backend 类型）。
 //
@@ -42,40 +50,10 @@ using ModelInitOptions = hiai::ModelInitOptions;
 // 注：ModelConfig 已迁至 core/component/model_executor/model_executor.h（SR20260903001 D-06，模块所有权）
 
 // ── Status 映射（backend hiai::Status(uint32_t) → engine Status）──
-inline Status map_backend_status(hiai::Status s)
-{
-    switch (s) {
-        case hiai::SUCCESS:
-            return Status(Status::SUCCESS); // 0
-        case hiai::INVALID_PARAM:
-            return Status(Status::INVALID_ARGUMENT); // 3
-        default:
-            return Status(Status::FAILURE); // 1/2/4…
-    }
-}
+Status map_backend_status(hiai::Status s);
 
 // ── dtype → 字节数（engine 侧通用辅助；RESERVED → 0）──
-inline std::size_t DataTypeSize(DataType t)
-{
-    switch (t) {
-        case DataType::BOOL:
-        case DataType::INT8:
-        case DataType::UINT8:
-            return 1;
-        case DataType::INT16:
-        case DataType::FLOAT16:
-            return 2;
-        case DataType::INT32:
-        case DataType::UINT32:
-        case DataType::FLOAT32:
-            return 4;
-        case DataType::INT64:
-        case DataType::DOUBLE:
-            return 8;
-        default:
-            return 0; // RESERVED
-    }
-}
+std::size_t DataTypeSize(DataType t);
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TensorManager 代理（单例，所有 tensor 申请/管理经此入口）。

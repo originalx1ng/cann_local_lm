@@ -1,5 +1,13 @@
-#include "utils/perf_trace.h"
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 #include "pipeline/preprocessor.h"
+#include "utils/perf_trace.h"
 #include "infra/log.h"
 #include "utils/common_utils.h"
 #include "utils/debug_tensor_dump.h" // tokenizer ids dump（golden 对齐，env 开关默认关）
@@ -19,11 +27,13 @@ Status Preprocessor::PreparePrefill(const Prompt& prompt, std::vector<std::vecto
                                     std::size_t reusable, std::vector<TokenId>* out_ids)
 {
     PerfSpan perf("tokenize_and_chunk");
-    if (!out_chunks)
+    if (!out_chunks) {
         return Status::INVALID_ARGUMENT;
+    }
     out_chunks->clear();
-    if (out_ids)
+    if (out_ids) {
         out_ids->clear();
+    }
 
     if (!tokenizer_) {
         CANN_LLM_LOGW("preprocess.prefill: tokenizer unavailable");
@@ -57,8 +67,9 @@ Status Preprocessor::PreparePrefill(const Prompt& prompt, std::vector<std::vecto
     // 值域 [0, vocab)，非负恒成立，窄转无损）
     std::vector<TokenId> token_ids;
     token_ids.reserve(ids.size());
-    for (int id : ids)
+    for (int id : ids) {
         token_ids.push_back(static_cast<TokenId>(id));
+    }
 
     if (out_ids) {
         *out_ids = token_ids;
@@ -76,8 +87,9 @@ Status Preprocessor::PreparePrefill(const Prompt& prompt, std::vector<std::vecto
 Status Preprocessor::SliceChunks(const std::vector<TokenId>& ids, std::size_t reusable,
                                  std::vector<std::vector<TokenId>>* out_chunks)
 {
-    if (!out_chunks)
+    if (!out_chunks) {
         return Status::INVALID_ARGUMENT;
+    }
     out_chunks->clear();
 
     // 防御：reusable > 输入长 = 调用时序 bug（Match 出参恒 ≤ 台账长 ≤ 输入长）
@@ -97,8 +109,9 @@ Status Preprocessor::SliceChunks(const std::vector<TokenId>& ids, std::size_t re
     }
 
     int chunk_size = default_chunk_size_;
-    if (chunk_size <= 0)
+    if (chunk_size <= 0) {
         chunk_size = static_cast<int>(ids.size());
+    }
 
     for (size_t offset = reusable; offset < ids.size(); offset += static_cast<size_t>(chunk_size)) {
         size_t end = std::min(offset + static_cast<size_t>(chunk_size), ids.size());
@@ -111,8 +124,9 @@ Status Preprocessor::SliceChunks(const std::vector<TokenId>& ids, std::size_t re
 
 Status Preprocessor::PrepareDecodeStep(TokenId id, std::vector<TokenId>* out_input)
 {
-    if (!out_input)
+    if (!out_input) {
         return Status::INVALID_ARGUMENT;
+    }
     *out_input = {id};
     return Status::SUCCESS;
 }

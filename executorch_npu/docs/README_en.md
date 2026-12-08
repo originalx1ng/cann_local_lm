@@ -19,15 +19,16 @@ A given command or dependency is fully described only in its primary document; o
 
 | Document | Contents |
 |---|---|
-| [Quickstart](quickstart_en.md) | MobileNetV2 build, export, Runner compilation, and NPU validation |
+| [Quickstart](quickstart_en.md) | Custom TinyMLP export, Runner compilation, and NPU validation |
 
 ## How-To Guides
 
 | Document | Contents |
 |---|---|
 | [Build from Source](build_en.md) | Build dependencies, `build.sh`, wheel artifacts, and installation verification |
-| [Model Export](export_en.md) | CPU Torch, TorchAir, torch-delegate, PTE/PTD generation |
+| [Model Export](export_en.md) | CPU Torch, TorchAir, torch-delegate, dynamic shapes, PTE/PTD generation |
 | [C++ Runtime](runtime_en.md) | C++ compilation dependencies, on-device runtime dependencies, Module loading and execution |
+| [DFlash speculative decoding](dflash_en.md) | Capture, compile and run Gemma4 and Qwen3.5 with DFlash |
 | [Troubleshooting](troubleshooting_en.md) | Issues categorized by build, export, C++ compilation, and NPU runtime |
 
 ## Reference Documentation

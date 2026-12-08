@@ -1,6 +1,15 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 #include "backend/epair_model_parser.h"
 
 #include <cctype>
+#include <charconv>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -325,7 +334,16 @@ ParsedAscendIrOpDesc ParseOpDesc(const OrderedJson& desc, ValidationResult& resu
         if (dim.is_array()) {
             for (const auto& item : dim) {
                 if (item.is_string()) {
-                    parsed.shape.push_back(std::stoll(item.get<std::string>()));
+                    const std::string& dim_str = item.get<std::string>();
+                    int64_t parsed_dim = 0;
+                    const char* begin = dim_str.data();
+                    const char* end = begin + dim_str.size();
+                    const auto [ptr, ec] = std::from_chars(begin, end, parsed_dim);
+                    if (ec != std::errc() || ptr != end || dim_str.empty()) {
+                        AddError(result, "INVALID_ASCEND_IR_DESC", "Invalid string dim value", dim_str);
+                        return parsed;
+                    }
+                    parsed.shape.push_back(parsed_dim);
                 } else if (item.is_number_integer()) {
                     parsed.shape.push_back(item.get<int64_t>());
                 }

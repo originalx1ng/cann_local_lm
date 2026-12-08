@@ -1,5 +1,7 @@
 # kirinx90 .omc Compile Workaround List (Operation Log)
 
+> Runtime/device-side pitfalls are covered in [`../cann_lm_engine/kirinx90_device_runtime_notes.md`](../cann_lm_engine/kirinx90_device_runtime_notes.md).
+
 English | [简体中文](../../zh/cann_lm_converter/kirinx90_compile_workarounds.md)
 
 > Purpose: Records all blocking points and workarounds encountered when compiling CANN-LM small networks (`examples/test_converter/export_kirin_ops_net`, covering 8 kirinx90 ops) into kirinx90 `.omc`, for reproduction/future consolidation.
@@ -168,7 +170,7 @@ python examples/test_converter/llm_models_run_on_cpu/gen_golden_with_dump.py \
   --model-type {gemma4|qwen3_5} \
   --hf-path <HF model dir> \
   --output-dir <output dir> \
-  [--seq-len N] [--dtype D] [--num-layers N] [--no-embeddings] [--no-intermediates] [--seed N]
+  [--seq-len N] [--dtype D] [--num-layers N] [--no-embeddings] [--no-intermediates]
 ```
 
 | Option | Default | Description |
@@ -181,7 +183,6 @@ python examples/test_converter/llm_models_run_on_cpu/gen_golden_with_dump.py \
 | `--num-layers` | all | Truncate to N layers (**must match OM's layer count**)|
 | `--no-embeddings` | off | input_ids into graph (default embeddings externalized, matches converter export flow)|
 | `--no-intermediates` | off | Only store input+final output, don't dump intermediate `node_*.bin` (large seq saves memory, see below)|
-| `--seed` | 0 | Global `torch.manual_seed`, fixes `get_sample_inputs`'s random input_ids, making golden reproducible across runs |
 
 ### Artifact Layout (under `--output-dir`)
 
@@ -198,7 +199,7 @@ golden_meta.json               Meta info (model_type/seq_len/num_layers/dtype/se
 
 2. **seq_len / num_layers must match OM**: golden's input shape must align per-dim with OM's `input_desc.shape` (mask/pos/embeddings/PLE/KV seq dim + KV layer count). Use `atc --mode=1` to get OM's 9 Data input shapes and compare against generation params.
 
-3. **`--seed` reproducible**: `get_sample_inputs` uses `torch.randint` to generate input_ids (no seed differs each time), `--seed 0` fixes for cross-run golden bit-identical (logits + all node `.bin` all equal).
+3. **Fixed random seed**: the script calls `torch.manual_seed(0)` internally; do not pass `--seed`. Random input_ids stay consistent across runs.
 
 4. **`--no-intermediates` saves memory**: default `DumpInterpreter` captures **all** node outputs to memory (`self.dump`), large seq (e.g. 128) OOM; with `--no-intermediates` runs `gm(*sample_inputs)` directly (no intermediate capture), only stores input+final output, large seq doesn't OOM. For per-op comparison still need intermediates, use small seq (e.g. 8) for full golden, or batched tap.
 
@@ -208,19 +209,19 @@ golden_meta.json               Meta info (model_type/seq_len/num_layers/dtype/se
 # qwen3.5 5-layer fp16 seq8 (full golden, incl. intermediates, small seq no OOM)
 python gen_golden_with_dump.py --model-type qwen3_5 \
   --hf-path /mnt/workspace/models/Qwen/Qwen3.5-0.8B \
-  --seq-len 8 --num-layers 5 --dtype float16 --seed 0 \
+  --seq-len 8 --num-layers 5 --dtype float16 \
   --output-dir out/golden_qwen35_5l
 
 # gemma4 6-layer bf16 seq8 (full golden; bf16 lossless upcast float32 on disk)
 python gen_golden_with_dump.py --model-type gemma4 \
   --hf-path /mnt/workspace/models/unsloth/gemma-4-E2B-it \
-  --seq-len 8 --num-layers 6 --dtype bfloat16 --seed 0 \
+  --seq-len 8 --num-layers 6 --dtype bfloat16 \
   --output-dir out/golden_gemma4_6l
 
 # gemma4 1-layer fp16 seq128 aligning gemma4_1layer_prefill.omc (only input+output, large seq use --no-intermediates avoid OOM)
 python gen_golden_with_dump.py --model-type gemma4 \
   --hf-path /mnt/workspace/models/unsloth/gemma-4-E2B-it \
-  --seq-len 128 --num-layers 1 --dtype float16 --seed 0 --no-intermediates \
+  --seq-len 128 --num-layers 1 --dtype float16 --no-intermediates \
   --output-dir out/golden_gemma4_1l_seq128
 ```
 
@@ -381,8 +382,9 @@ atc --mode=6 --om=.../kirin_ops_kirinx90.omc
 ```bash
 # 1. Export epair (CPU venv + torchair stubs, SOC-agnostic)
 source scripts/set_env_export.sh
-python examples/test_converter/export_kirin_ops_net/kirin_ops_net.py export  --output .../kirin_ops.pt2
-python examples/test_converter/export_kirin_ops_net/kirin_ops_net.py compile --ep-path .../kirin_ops.pt2 --output-dir .../kirin_ops_epair
+python examples/test_converter/export_kirin_ops_net/add_to_add_net.py export --output .../add_to_add.pt2
+python examples/test_converter/export_kirin_ops_net/add_to_add_net.py compile --ep-path .../add_to_add.pt2 --output-dir .../add_to_add_epair
+# Note: add_to_add_net.py is the in-tree simplified sample and does not cover all workarounds of the original nine-op network
 # 2. Compile OM/OMC (kirinx90)
 source /mnt/workspace/cann-kirinx90/cann-9.2.0/set_env.sh
 export SOC_VERSION=KirinX90; unset GE_FUSION_SWITCH_FILE; export GE_EXTERNAL_WEIGHT=0
@@ -629,7 +631,7 @@ New GE headers mark `GetRegisteredIrDef` deprecated (suggest `GetRegisteredIrDef
 
 | Path | Description |
 |---|---|
-| `examples/test_converter/export_kirin_ops_net/kirin_ops_net.py` | Small network + export/compile/eager CLI; incl. B1/B2 workarounds |
+| `examples/test_converter/export_kirin_ops_net/add_to_add_net.py` | In-tree simplified network + export/compile/golden CLI; does not cover the original nine-op network |
 | `examples/test_converter/export_kirin_ops_net/aicore_only_net.py` | Pure aicore network (zero aicpu, avoids MatMul/BatchMatMul/SoftmaxV2/SplitV) + golden CLI |
 | `examples/test_converter/export_kirin_ops_net/check_op_coverage.py` | Static op coverage check (epair ascend_ir ∩ SOC ops-info json) |
 | `cann_local_lm/converter/export/csrc/tools/compile_main.cc` | mobile path wrap-up (T1: onlinec→.omc rename) + weight separation (T6: ge.externalWeightDir via init_options) |

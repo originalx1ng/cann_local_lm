@@ -1,3 +1,11 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
 """cann_lm_converter.py CLI argparse 单元测试 — 参数解析 (不跑真导出).
 
 测 parse_args() 的 argparse 行为:
@@ -95,8 +103,25 @@ def test_quant_path_and_quant_method_mutually_exclusive(capsys):
 
 
 def test_invalid_quant_method_exits_nonzero(capsys):
-    _expect_exit(["--hf-path", "/x", "--output-dir", "/y", "--quant-method", "awq"])
+    _expect_exit(["--hf-path", "/x", "--output-dir", "/y", "--quant-method", "awq2"])
     assert "invalid choice" in capsys.readouterr().err
+
+
+def test_awq_quant_method_accepted_with_weight_bits():
+    args = _run_parse(
+        [
+            "--hf-path",
+            "/x",
+            "--output-dir",
+            "/y",
+            "--quant-method",
+            "awq",
+            "--weight-bits",
+            "8",
+        ]
+    )
+    assert args.quant_method == "awq"
+    assert args.weight_bits == 8
 
 
 # ── 合法参数 → Namespace ──
@@ -159,7 +184,9 @@ def test_weight_bits_only_applies_to_gptq():
     assert _run_parse(args + ["--quant-method", "gptq"]).weight_bits == 8
 
 
-@pytest.mark.parametrize("auto_quant", [False, True], ids=["quant-path", "gptq"])
+@pytest.mark.parametrize(
+    "auto_quant", [None, "gptq", "awq"], ids=["quant-path", "gptq", "awq"]
+)
 def test_convert_quantized_model_uses_quant_entry(tmp_path, monkeypatch, auto_quant):
     from unittest.mock import Mock
 
@@ -179,7 +206,9 @@ def test_convert_quantized_model_uses_quant_entry(tmp_path, monkeypatch, auto_qu
     monkeypatch.setattr(quant_entry, "swap_from_dopt", swap)
     monkeypatch.setattr(saver, "save_epair_prefill_decode", Mock())
 
-    options = {"quant_method": "gptq"} if auto_quant else {"quant_path": str(product)}
+    options = (
+        {"quant_method": auto_quant} if auto_quant else {"quant_path": str(product)}
+    )
     convert(
         "hf",
         str(tmp_path / "out"),
@@ -193,6 +222,6 @@ def test_convert_quantized_model_uses_quant_entry(tmp_path, monkeypatch, auto_qu
         artifact.model, str(product), target_soc="Ascend910_9362"
     )
     if auto_quant:
-        run_gptq.assert_called_once_with("hf", weight_bits=8)
+        run_gptq.assert_called_once_with("hf", weight_bits=8, quant_method=auto_quant)
     else:
         run_gptq.assert_not_called()

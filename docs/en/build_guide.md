@@ -139,7 +139,7 @@ cd /path/to/cann-local-lm
 
 # 1. torch-delegate: build from in-repo source (build.sh auto-creates .venv [torch 2.9.0+cpu] + compiles whl)
 mkdir -p deps && cp -a torch_delegate deps/torch-delegate
-cd deps/torch-delegate && ./build.sh && .venv/bin/pip install --no-deps output/package/torch_delegate-*.whl
+(cd deps/torch-delegate && ./build.sh && .venv/bin/pip install --no-deps output/package/torch_delegate-*.whl)
 
 # 2. torchair (choose one):
 ```
@@ -150,6 +150,7 @@ cd deps/torch-delegate && ./build.sh && .venv/bin/pip install --no-deps output/p
 # .venv/bin/pip is the P1 venv created by torch-delegate build.sh above
 cd /path/to/cann-local-lm
 git clone https://gitcode.com/Ascend/torchair.git deps/torchair
+(
 cd deps/torchair
 
 # ⚠️ Both variables must be set, and do NOT use realpath:
@@ -167,9 +168,10 @@ PYTHON_BIN_PATH="$VENV_PY" TARGET_PYTHON_PATH="$VENV_PY" bash build.sh -c
 # Install whl (--no-deps avoids pulling in torch_npu; torchair runtime deps need manual install)
 ../torch-delegate/.venv/bin/pip install --no-deps output/torchair-*.whl
 ../torch-delegate/.venv/bin/pip install packaging cloudpickle
+)
 ```
 
-> **Verify configure picked the right torch**: after build, `cat tools/TORCH_VERSION` should show `20900` (torch 2.9.0). If it shows `20701` (torch 2.7.1), the build used the system python's torch — `_torchair.so` will have an ABI mismatch and `import` will fail with `undefined symbol: _ZN2at14RecordFunction6beforeEPKcl`. Clear the `tools/TORCH_VERSION` cache and rebuild with the correct `PYTHON_BIN_PATH`.
+> **Verify configure picked the right torch**: after build, `cat deps/torchair/tools/TORCH_VERSION` should show `20900` (torch 2.9.0). If it shows `20701` (torch 2.7.1), the build used the system python's torch — `_torchair.so` will have an ABI mismatch and `import` will fail with `undefined symbol: _ZN2at14RecordFunction6beforeEPKcl`. Clear the `deps/torchair/tools/TORCH_VERSION` cache and rebuild with the correct `PYTHON_BIN_PATH`.
 
 **Option B: Extract from torch_npu whl** (`.so` from official torch_npu build, must match torch version)
 
@@ -254,7 +256,7 @@ source /opt/cann-local-lm/set_env.sh         # cann-local-lm
 
 ## Compile Environment Variables (GE / mobile)
 
-`set_env.sh` sets the variables below based on `SOC_VERSION`: **Kirin family (`KirinX90` / `Kirin9030` / …) automatically enters the mobile compile chain**; other SOCs leave the mobile-related items unset. Manual configuration is normally unnecessary — only `export` a variable to override its default.
+`set_env.sh` sets the variables below based on `SOC_VERSION`: **Kirin family (`KirinX90` / `KirinXE90` / …) automatically enters the mobile compile chain**; other SOCs leave the mobile-related items unset. Manual configuration is normally unnecessary — only `export` a variable to override its default.
 
 | Variable | Default | Purpose | When to change |
 |----------|---------|---------|----------------|
@@ -316,7 +318,7 @@ Expected output (all ✓):
 
 # Part 3: Quick Reference
 
-## Version Configuration (`scripts/build.conf`)
+## Version Configuration (`scripts/cann_lm_compile/build.conf`)
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -326,7 +328,7 @@ Expected output (all ✓):
 | `CONVERTER_PYTHON` | `${TORCH_DELEGATE_HOME}/.venv/bin/python` | P1 venv python |
 | `DOPT_PYTHON` | _(auto-detected)_ | P2 system python (used for NPU quantization) |
 
-> Any variable already set in the environment is not overridden. To switch versions/paths, edit `scripts/build.conf` or export overrides.
+> Any variable already set in the environment is not overridden. To switch versions/paths, edit `scripts/cann_lm_compile/build.conf` or export overrides.
 
 ## scripts/build.sh subcommand flags
 
@@ -415,7 +417,7 @@ Redundant flags passed by the OHOS toolchain cmake; **harmless** and does not af
 
 - `build.sh` — root build entry (`--pkg` full build + `-u` UT)
 - `scripts/build.sh` — daily development build entry (subcommand dispatch)
-- `scripts/build.conf` — version numbers + path defaults
+- `scripts/cann_lm_compile/build.conf` — version numbers + path defaults
 - `scripts/set_env.sh` — unified converter + compile env
 - `scripts/cann_lm_compile/build_cpp.sh` — C++ build
 - `scripts/cann_lm_compile/package_run.sh` — package the `.run`

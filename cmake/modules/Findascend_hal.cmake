@@ -1,3 +1,11 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
 include(TorchDelegateCannCommon)
 
 if(TARGET ascend_hal)
@@ -36,16 +44,16 @@ if(ascend_hal_FOUND)
         set(_ASCEND_HAL_STUB_DIR "${CMAKE_BINARY_DIR}/stub_lib")
         file(MAKE_DIRECTORY "${_ASCEND_HAL_STUB_DIR}")
 
-        get_filename_component(_ASCEND_HAL_REALPATH "${_ASCEND_HAL_LIBRARY}" REALPATH)
         set(_ASCEND_HAL_STUB_LIBRARY "${_ASCEND_HAL_STUB_DIR}/libascend_hal.so")
 
-        if(EXISTS "${_ASCEND_HAL_STUB_LIBRARY}")
+        if(EXISTS "${_ASCEND_HAL_STUB_LIBRARY}" OR IS_SYMLINK "${_ASCEND_HAL_STUB_LIBRARY}")
             file(REMOVE "${_ASCEND_HAL_STUB_LIBRARY}")
         endif()
 
         file(CREATE_LINK
-            "${_ASCEND_HAL_REALPATH}"
+            "${_ASCEND_HAL_LIBRARY}"
             "${_ASCEND_HAL_STUB_LIBRARY}"
+            SYMBOLIC
             COPY_ON_ERROR
         )
 

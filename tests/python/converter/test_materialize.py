@@ -1,3 +1,11 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
 """quant_swap/materialize.py 单元测试 — int4/int8 权重量化 materialization (纯 tensor ops).
 
 测: transdata_scale↔restore_scale round-trip (scale 存储格式), pack_int4 nibble 布局,
@@ -118,6 +126,40 @@ def test_materialize_int4_clamp_beyond_range():
     assert q.tolist() == [[7, -8, 5, -5]]
 
 
+def test_materialize_int4_rejects_non_int4_nbits():
+    w = torch.tensor([[1.0, -1.0]])
+    s = torch.ones((1, 1))
+    with pytest.raises(ValueError, match="only supports nbits=4"):
+        materialize_int4_per_group_symmetric(
+            w,
+            s,
+            group_size=2,
+            nbits=8,
+        )
+
+
+def test_materialize_int4_rejects_zero_scale_for_nonzero_weights():
+    w = torch.tensor([[1.0, -1.0]])
+    s = torch.zeros((1, 1))
+    with pytest.raises(ValueError, match="zero scale"):
+        materialize_int4_per_group_symmetric(w, s, group_size=2)
+
+
+def test_materialize_int4_preserves_zero_weight_zero_scale_group():
+    w = torch.zeros((1, 2))
+    s = torch.zeros((1, 1))
+    q, _ = materialize_int4_per_group_symmetric(w, s, group_size=2)
+    assert torch.equal(q, torch.zeros_like(w, dtype=torch.int8))
+
+
+@pytest.mark.parametrize("bad_scale", [float("nan"), float("inf"), -0.1])
+def test_materialize_int4_rejects_nonfinite_or_negative_scale(bad_scale):
+    w = torch.ones((1, 2))
+    s = torch.full((1, 1), bad_scale)
+    with pytest.raises(ValueError, match="scale"):
+        materialize_int4_per_group_symmetric(w, s, group_size=2)
+
+
 @pytest.mark.parametrize(
     "bad_in,bad_scale,g,msg",
     [
@@ -133,6 +175,14 @@ def test_materialize_int4_errors(bad_in, bad_scale, g, msg):
 
 
 # ── materialize_int8_per_channel_symmetric ──
+
+
+def test_int8_unsigned_mode_is_rejected():
+    weight = torch.tensor([[128.0, 255.0]])
+    scale = torch.ones(1)
+
+    with pytest.raises(ValueError, match="signed"):
+        materialize_int8_per_channel_symmetric(weight, scale, signed=False)
 
 
 def test_materialize_int8_shape_and_range():

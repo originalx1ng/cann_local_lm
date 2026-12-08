@@ -1,3 +1,11 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
 # Copyright 2026 The xLLM Authors. All Rights Reserved.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -114,12 +122,29 @@ def materialize_int4_per_group_symmetric(
         raise ValueError(
             f"scale shape {tuple(scale.shape)} != ({out_f}, {in_f // group_size})"
         )
+    if nbits != 4:
+        raise ValueError(
+            f"materialize_int4_per_group_symmetric only supports nbits=4, got {nbits}"
+        )
+    scale_f = scale.float()
+    if not torch.isfinite(scale_f).all().item():
+        raise ValueError("scale must contain only finite values")
+    if torch.any(scale_f < 0).item():
+        raise ValueError("scale must be nonnegative")
     qmax = (1 << (nbits - 1)) - 1  # signed positive max: 7 for 4-bit
     qmin = -(
         1 << (nbits - 1)
     )  # signed negative min: -8 (two's-complement full range, matches dopt qmin_max)
-    scale_exp = scale.float().repeat_interleave(group_size, dim=-1)  # [out, in]
-    q = torch.round(w / scale_exp)
+    scale_exp = scale_f.repeat_interleave(group_size, dim=-1)  # [out, in]
+    zero_scale_nonzero_weight = (scale_exp == 0) & (w != 0)
+    if torch.any(zero_scale_nonzero_weight).item():
+        raise ValueError("zero scale is invalid for a nonzero weight group")
+    safe_scale_exp = torch.where(
+        scale_exp == 0,
+        torch.ones_like(scale_exp),
+        scale_exp,
+    )
+    q = torch.round(w / safe_scale_exp)
     if signed:
         q = q.clamp(qmin, qmax)  # [-8, 7] standard signed int4 (was [-7,7], dropped -8)
     else:
@@ -174,19 +199,21 @@ def materialize_int8_per_channel_symmetric(
         weight: ``[vocab, hidden]`` (fp, dopt fakequant = q*scale stored as float).
         scale: ``[vocab]`` (fp32, per-vocab-row scale from dopt
             ``quant_op.weight_quantizer.s``). dopt offset=0 (sym).
-        signed: True -> signed ``[-128, 127]`` (dequant = q*scale, no zero-point).
+        signed: Must be True; unsigned int8 storage is not supported.
 
     Returns:
         (weight_q: int8 ``[vocab, hidden]``, scale: fp32 ``[vocab]``).
         dopt weight is fakequant = q*scale, so round(w/scale[:,None]) = q exactly
         (maxdiff=0 reconstruction); clamp guards against fp drift.
     """
+    if not signed:
+        raise ValueError("signed=False is not supported for int8 embedding weights")
     w = weight.detach().float()
     vocab, hidden = w.shape
     if scale.shape != (vocab,):
         raise ValueError(f"scale shape {tuple(scale.shape)} != ({vocab},)")
     # signed int8 range [-128, 127]; dopt embed uses offset=0 sym, q can hit -128
-    qmin, qmax = (-128, 127) if signed else (0, 255)
+    qmin, qmax = -128, 127
     s = scale.float().unsqueeze(1)  # [vocab, 1] broadcast over hidden
     q = torch.round(w / s)
     q = q.clamp(qmin, qmax)

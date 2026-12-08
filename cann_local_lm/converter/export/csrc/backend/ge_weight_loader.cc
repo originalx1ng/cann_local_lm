@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 #include "backend/ge_weight_loader.h"
 
 #include <cstring>
@@ -413,10 +421,21 @@ TensorHolder GeWeightLoader::ReadTensorData(const std::string& name, ValidationR
             AddError(result, "MISSING_WEIGHTS_BIN", "Consolidated weights bin not found", info->record_path);
             return {};
         }
-        const size_t bin_size = static_cast<size_t>(bin_file.tellg());
+        const std::streampos bin_pos = bin_file.tellg();
+        if (bin_pos < 0) {
+            AddError(result, "MISSING_WEIGHTS_BIN", "Failed to determine weights bin file size", info->record_path);
+            return {};
+        }
+        const size_t bin_size = static_cast<size_t>(bin_pos);
         bin_file.seekg(0);
         std::vector<uint8_t> data(bin_size);
-        bin_file.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(bin_size));
+        if (bin_size > 0) {
+            bin_file.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(bin_size));
+        }
+        if (!bin_file || static_cast<size_t>(bin_file.gcount()) != bin_size) {
+            AddError(result, "MISSING_WEIGHTS_BIN", "Failed to read weights bin file completely", info->record_path);
+            return {};
+        }
         cache_it = bin_files_cache_.emplace(info->record_path, std::move(data)).first;
     }
 

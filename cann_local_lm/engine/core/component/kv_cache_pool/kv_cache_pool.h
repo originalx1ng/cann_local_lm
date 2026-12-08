@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 // ═══════════════════════════════════════════════════════════════════════════
 // KV Cache 池（DESIGN M-02 / Cache_pool_simplify.md + ADR-0002
 // Session/SetContext：模板池 desc 账本 + 薄壳转发）。
@@ -232,6 +240,8 @@ public:
     int num_hidden_layers() const noexcept { return num_hidden_layers_; }
 
 private:
+    void InitializeLayers(const std::vector<std::string>& layer_types);
+    Status ValidateKvShape(int layer, bool is_value, const TensorDesc& desc, int position) const;
     /// 统一取层 tensor（kv：0=K，1=V）：全局层号经 kv_layer_ids_ 映射到池内下标
     /// （序 [k0,v0,k1,v1,...] 按 kv_layer_ids_ 列表序）。
     std::shared_ptr<ITensorBuffer> TensorAt(int layer, int kv) const noexcept;

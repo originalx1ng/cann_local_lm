@@ -1,4 +1,11 @@
-#include "utils/perf_trace.h"
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 // KvCachePool 实现（Cache_pool_simplify.md R1-R3+T1 + ADR-0002
 // Session/SetContext：模板池 desc 账本 + 薄壳转发）。
 // 构造期：槽位/层表/期望值记账（不申请 tensor、不开显存）。建点双轨
@@ -8,6 +15,8 @@
 // 模板池经 BindFrom 把 tensors_ 薄壳转发指向活动 Context 池列表（Q10 乙）；
 // SetContext/DestroyContext 在无在飞窗口切换（Q14 锁纪律）。
 #include "core/component/kv_cache_pool/kv_cache_pool.h"
+#include "utils/perf_trace.h"
+#include "securec.h"
 #include "infra/log.h"
 
 #include <cstring>
@@ -22,8 +31,9 @@ std::string FormatDimsForLog(const std::vector<int32_t>& dims)
 {
     std::string s;
     for (std::size_t i = 0; i < dims.size(); ++i) {
-        if (i != 0)
+        if (i != 0) {
             s += ", ";
+        }
         s += std::to_string(dims[i]);
     }
     return s;
@@ -63,6 +73,15 @@ KvCachePool::KvCachePool(int max_batch_size, int kv_cache_max_len, int num_hidde
                       "— anchor degraded to 0",
                       init_token_len, kv_cache_max_len_);
     }
+    InitializeLayers(layer_types);
+    CANN_LLM_LOGD("kv_pool.init: desc-ledger armed (kv_layers=%zu/%d, kv_len=%d, kv_heads=%d, "
+                  "batch=%d, head_dim=%d, sliding=%d, sw_head_dim=%d) — tensors created at CreateContext",
+                  kv_layer_ids_.size(), num_hidden_layers_, kv_cache_max_len_, num_kv_heads_, max_batch_size_,
+                  head_dim_, sliding_window, sliding_window_head_dim_);
+}
+
+void KvCachePool::InitializeLayers(const std::vector<std::string>& layer_types)
+{
     // Qwen3.5 稀疏化（support_qwen3.5.md §4.3）：layer_types 空 → 全部层稠密建 KV
     // （现状行为，零行为变化）；非空且长度 == num_hidden_layers → linear_attention
     // 层不建、full_attention / sliding_attention 层建（升序全局层号）；长度不符 →
@@ -74,8 +93,9 @@ KvCachePool::KvCachePool(int max_batch_size, int kv_cache_max_len, int num_hidde
                           layer_types.size(), num_hidden_layers_);
         }
         kv_layer_ids_.reserve(static_cast<std::size_t>(num_hidden_layers_ > 0 ? num_hidden_layers_ : 0));
-        for (int i = 0; i < num_hidden_layers_; ++i)
+        for (int i = 0; i < num_hidden_layers_; ++i) {
             kv_layer_ids_.push_back(i);
+        }
     } else {
         for (int i = 0; i < num_hidden_layers_; ++i) {
             if (layer_types[static_cast<std::size_t>(i)] != "linear_attention") {
@@ -111,18 +131,15 @@ KvCachePool::KvCachePool(int max_batch_size, int kv_cache_max_len, int num_hidde
     // 全 linear 层（kv_layer_ids_ 空）空池静默成立。
     tensors_.assign(kv_layer_ids_.size() * 2, nullptr);
     kv_descs_.assign(kv_layer_ids_.size() * 2, std::nullopt);
-    CANN_LLM_LOGD("kv_pool.init: desc-ledger armed (kv_layers=%zu/%d, kv_len=%d, kv_heads=%d, "
-                  "batch=%d, head_dim=%d, sliding=%d, sw_head_dim=%d) — tensors created at CreateContext",
-                  kv_layer_ids_.size(), num_hidden_layers_, kv_cache_max_len_, num_kv_heads_, max_batch_size_,
-                  head_dim_, sliding_window, sliding_window_head_dim_);
 }
 
 int KvCachePool::LayerPos(int layer) const noexcept
 {
     // 升序小表，线性足够（与 TensorAt 同映射）
     for (std::size_t i = 0; i < kv_layer_ids_.size(); ++i) {
-        if (kv_layer_ids_[i] == layer)
+        if (kv_layer_ids_[i] == layer) {
             return static_cast<int>(i);
+        }
     }
     return -1;
 }
@@ -134,8 +151,9 @@ Status KvCachePool::CheckKvDescCommon(int layer, bool is_value, const TensorDesc
         return Status::INVALID_ARGUMENT;
     }
     for (const int32_t dim : desc.dims) {
-        if (dim <= 0)
+        if (dim <= 0) {
             return Status::INVALID_ARGUMENT;
+        }
     }
     // 层号 → 池内下标（linear 层/越界不在池内）
     const int p = LayerPos(layer);
@@ -145,15 +163,21 @@ Status KvCachePool::CheckKvDescCommon(int layer, bool is_value, const TensorDesc
                       layer, NumKvLayers());
         return Status::FAILURE; // 资源类口径（Load 侧层型校验在前，此为防御）
     }
-    if (pos)
+    if (pos) {
         *pos = p;
+    }
 
+    return ValidateKvShape(layer, is_value, desc, p);
+}
+
+Status KvCachePool::ValidateKvShape(int layer, bool is_value, const TensorDesc& desc, int position) const
+{
     // ── R3：HF 期望序 [batch,heads,len,dim] 与图 dims 比对（EnsureKvDesc 记账/
     //    EnsureKvTensor 建形共用。只认 HF 序逐位比对，不兼容旧约定序）──
     if (desc.dims.size() != 4) {
         // dims 数 ≠ 4：无法逐位比对 → 告警一次（池生命周期去重）后照常记账/直建
-        static constexpr uint32_t kWarnDimsCount = 1u << 0;
-        if (!(warned_.fetch_or(kWarnDimsCount, std::memory_order_relaxed) & kWarnDimsCount)) {
+        static constexpr uint32_t WARN_DIMS_COUNT = 1u << 0;
+        if (!(warned_.fetch_or(WARN_DIMS_COUNT, std::memory_order_relaxed) & WARN_DIMS_COUNT)) {
             CANN_LLM_LOGW("kv_pool.ensure: non-4D KV slot desc (layer=%d, %s, "
                           "ndims=%zu, dims=[%s]) — 跳过 HF 期望比对，按图 desc 处理（每池"
                           "只告本次）",
@@ -161,7 +185,7 @@ Status KvCachePool::CheckKvDescCommon(int layer, bool is_value, const TensorDesc
         }
         return Status::SUCCESS;
     }
-    const auto& expect = expect_dims_[static_cast<std::size_t>(p)];
+    const auto& expect = expect_dims_[static_cast<std::size_t>(position)];
     // kv_len（dims[2]）/ batch（dims[0]）失配 → 致命终止。
     // 判次序：先报 batch 还是 kv_len 只影响日志文案，两维任一失配即 fatal。
     if (desc.dims[2] != expect[2]) {
@@ -183,10 +207,12 @@ Status KvCachePool::CheckKvDescCommon(int layer, bool is_value, const TensorDesc
     // 其余维（heads dims[1]/末维 dims[3]）失配 → 告警，每类池内去重一次，
     // 不终止（om 图自洽，host 不直接寻址 KV tensor；om 为形状权威）
     uint32_t warn_bits = 0;
-    if (desc.dims[1] != expect[1])
+    if (desc.dims[1] != expect[1]) {
         warn_bits |= 1u << 1; // heads 维
-    if (desc.dims[3] != expect[3])
+    }
+    if (desc.dims[3] != expect[3]) {
         warn_bits |= 1u << 2; // 末维
+    }
     const uint32_t seen = warned_.fetch_or(warn_bits, std::memory_order_relaxed);
     if (warn_bits & ~seen) {
         CANN_LLM_LOGW("kv_pool.ensure: %s dim differs from meta expectation "
@@ -206,8 +232,9 @@ Status KvCachePool::EnsureKvDesc(int layer, bool is_value, const TensorDesc& des
     // 前半套共用校验（desc 合法性 + 层表防御 + R3 HF 期望比对）。
     int pos = -1;
     Status st = CheckKvDescCommon(layer, is_value, desc, &pos);
-    if (!st.ok())
+    if (!st.ok()) {
         return st;
+    }
     std::lock_guard<std::mutex> lk(mtx_);
     auto& slot = kv_descs_[static_cast<std::size_t>(2 * pos + (is_value ? 1 : 0))];
     // ── R2：已记账（首图 Load 已录）→ 复验 dims+dtype 严格一致（次图把关）──
@@ -230,8 +257,9 @@ Status KvCachePool::EnsureKvDesc(int layer, bool is_value, const TensorDesc& des
 std::optional<TensorDesc> KvCachePool::KvDesc(int layer, bool is_value) const
 {
     const int pos = LayerPos(layer);
-    if (pos < 0)
+    if (pos < 0) {
         return std::nullopt;
+    }
     std::lock_guard<std::mutex> lk(mtx_);
     const auto& slot = kv_descs_[static_cast<std::size_t>(2 * pos + (is_value ? 1 : 0))];
     return slot; // 未记账（host/stub 无 Load）→ nullopt
@@ -239,11 +267,13 @@ std::optional<TensorDesc> KvCachePool::KvDesc(int layer, bool is_value) const
 
 bool KvCachePool::DescLedgerComplete() const noexcept
 {
-    if (kv_descs_.size() != tensors_.size())
+    if (kv_descs_.size() != tensors_.size()) {
         return false;
+    }
     for (const auto& d : kv_descs_) {
-        if (!d.has_value())
+        if (!d.has_value()) {
             return false;
+        }
     }
     return true;
 }
@@ -255,8 +285,9 @@ Status KvCachePool::EnsureKvTensor(int layer, bool is_value, const TensorDesc& d
     // 已改 EnsureKvDesc 记账）。
     int pos = -1;
     Status st = CheckKvDescCommon(layer, is_value, desc, &pos);
-    if (!st.ok())
+    if (!st.ok()) {
         return st;
+    }
     std::lock_guard<std::mutex> lk(mtx_);
     auto& slot = tensors_[static_cast<std::size_t>(2 * pos + (is_value ? 1 : 0))];
     const char* kv_name = is_value ? "V" : "K";
@@ -289,7 +320,10 @@ Status KvCachePool::EnsureKvTensor(int layer, bool is_value, const TensorDesc& d
     // 友好；两池口径统一。复用路径不重复清——运行期 lane 生命周期仍靠 cursor
     // 覆写 + mask。
     std::shared_ptr<ITensorBuffer> t = std::move(created[0]);
-    std::memset(t->GetData(), 0, t->GetSize());
+    const auto size = t->GetSize();
+    if (size != 0 && memset_s(t->GetData(), size, 0, size) != EOK) {
+        return Status::FAILURE;
+    }
     CANN_LLM_LOGI("kv_pool.ensure_tensor: layer %d %s tensor created dims=[%s], dtype=%d, "
                   "bytes=%zu — om graph desc 直建",
                   layer, kv_name, FormatDimsForLog(desc.dims).c_str(), static_cast<int>(desc.dataType), t->GetSize());
@@ -300,8 +334,9 @@ Status KvCachePool::EnsureKvTensor(int layer, bool is_value, const TensorDesc& d
 Status KvCachePool::AllocKvSlot(SlotId* out)
 {
     PerfSpan perf("kv.alloc_slot");
-    if (!out)
+    if (!out) {
         return Status::INVALID_ARGUMENT;
+    }
     std::lock_guard<std::mutex> lk(mtx_);
     // 1) 优先取首个非 active 槽
     for (auto& s : slots_) {
@@ -309,7 +344,8 @@ Status KvCachePool::AllocKvSlot(SlotId* out)
             s.active = true;
             s.total_written = 0;
             s.write_pos = 0;
-            s.alloc_seq = ++next_seq_;
+            ++next_seq_;
+            s.alloc_seq = next_seq_;
             *out = s.id;
             return Status::SUCCESS;
         }
@@ -334,7 +370,8 @@ Status KvCachePool::AllocKvSlot(SlotId* out)
             s.active = true;
             s.total_written = 0;
             s.write_pos = 0;
-            s.alloc_seq = ++next_seq_;
+            ++next_seq_;
+            s.alloc_seq = next_seq_;
             *out = s.id;
             return Status::SUCCESS;
         }
@@ -345,8 +382,9 @@ Status KvCachePool::AllocKvSlot(SlotId* out)
 Status KvCachePool::FreeKvSlot(SlotId id)
 {
     std::lock_guard<std::mutex> lk(mtx_);
-    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size())
+    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size()) {
         return Status::SUCCESS; // 幂等
+    }
     slots_[static_cast<std::size_t>(id)].active = false;
     // 记账不清零（保留以备观测）；下次 Alloc 会重置
     return Status::SUCCESS; // 重复 Free 幂等
@@ -356,11 +394,13 @@ Status KvCachePool::Advance(SlotId id, std::size_t n)
 {
     PerfSpan perf("kv.advance", n);
     std::lock_guard<std::mutex> lk(mtx_);
-    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size())
+    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size()) {
         return Status::FAILURE;
+    }
     auto& s = slots_[static_cast<std::size_t>(id)];
-    if (!s.active)
+    if (!s.active) {
         return Status::FAILURE;
+    }
     // 环形化（R5/ADR-0001）：越 kv_max 绕回不报错——原"越界即 FAILURE"
     // 质量红线作废，容量硬约束由 GenerateAsync 提交期 max_io_tokens 预算闸
     // 承担（spec REQ-9：输入上界与 KV 缓冲容量解耦，单轮输入超 kv_max 走
@@ -373,24 +413,27 @@ Status KvCachePool::Advance(SlotId id, std::size_t n)
 std::size_t KvCachePool::NextPosition(SlotId id) const
 {
     std::lock_guard<std::mutex> lk(mtx_);
-    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size())
+    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size()) {
         return 0;
+    }
     return slots_[static_cast<std::size_t>(id)].write_pos;
 }
 
 std::size_t KvCachePool::TotalWritten(SlotId id) const
 {
     std::lock_guard<std::mutex> lk(mtx_);
-    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size())
+    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size()) {
         return 0;
+    }
     return slots_[static_cast<std::size_t>(id)].total_written;
 }
 
 Status KvCachePool::RollbackTo(SlotId id, std::size_t target_total_written)
 {
     std::lock_guard<std::mutex> lk(mtx_);
-    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size())
+    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size()) {
         return Status::FAILURE;
+    }
     auto& s = slots_[static_cast<std::size_t>(id)];
     if (target_total_written > s.total_written) {
         CANN_LLM_LOGE("kv_pool.rollback: refuse forward move (slot=%d, cur=%zu, target=%zu)", id, s.total_written,
@@ -405,17 +448,20 @@ Status KvCachePool::RollbackTo(SlotId id, std::size_t target_total_written)
 std::size_t KvCachePool::MapSlot(std::size_t pos) const noexcept
 {
     const std::size_t kv_max = static_cast<std::size_t>(kv_cache_max_len_);
-    if (kv_max == 0)
+    if (kv_max == 0) {
         return 0;
-    if (pos < kv_max)
+    }
+    if (pos < kv_max) {
         return pos;
+    }
     // 锚定式绕回（R5，同参考实现 GetRollbackPos）：
     //   [0, init_token_len) 锚定段不动；[init_token_len, kv_max) 尾圆环绕圈。
     // 退化保护：init_token_len >= kv_max（全缓冲锚定，几何不成立）→ 纯模绕回。
     const std::size_t anchor = init_token_len_ < kv_max ? init_token_len_ : 0;
     const std::size_t ring = kv_max - anchor;
-    if (ring == 0)
+    if (ring == 0) {
         return anchor == 0 ? 0 : kv_max - 1;
+    }
     return anchor + (pos - anchor) % ring;
 }
 
@@ -428,8 +474,9 @@ void KvCachePool::SetInitTokenLen(std::size_t len) noexcept
 void KvCachePool::ResetLedgerOnSlot(SlotId id) noexcept
 {
     std::lock_guard<std::mutex> lk(mtx_);
-    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size())
+    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size()) {
         return;
+    }
     auto& s = slots_[static_cast<std::size_t>(id)];
     s.total_written = 0;
     s.write_pos = 0;
@@ -442,8 +489,9 @@ void KvCachePool::ResetLedgerOnSlot(SlotId id) noexcept
 Status KvCachePool::ResumeSlot(SlotId id, std::size_t target_total_written) noexcept
 {
     std::lock_guard<std::mutex> lk(mtx_);
-    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size())
+    if (id < 0 || static_cast<std::size_t>(id) >= slots_.size()) {
         return Status::FAILURE;
+    }
     auto& s = slots_[static_cast<std::size_t>(id)];
     if (target_total_written > s.total_written) {
         CANN_LLM_LOGE("kv_pool.resume: refuse forward move (slot=%d, cur=%zu, target=%zu)", static_cast<int>(id),
@@ -453,14 +501,16 @@ Status KvCachePool::ResumeSlot(SlotId id, std::size_t target_total_written) noex
     s.total_written = target_total_written;
     s.write_pos = MapSlot(s.total_written);
     s.active = true;
-    s.alloc_seq = ++next_seq_; // lane FIFO 序刷新（本池单 batch 单 lane，防御口径）
+    ++next_seq_;
+    s.alloc_seq = next_seq_; // lane FIFO 序刷新（本池单 batch 单 lane，防御口径）
     return Status::SUCCESS;
 }
 
 Status KvCachePool::Snapshot(std::vector<SlotInfo>* out) const
 {
-    if (!out)
+    if (!out) {
         return Status::INVALID_ARGUMENT;
+    }
     std::lock_guard<std::mutex> lk(mtx_);
     *out = slots_;
     return Status::SUCCESS;
@@ -473,8 +523,9 @@ std::size_t KvCachePool::TensorCount() const noexcept
     // 模板池 = BindFrom 转发登记后 = 活动池实建数（host/stub 零 tensor = 0 合法）
     std::size_t n = 0;
     for (const auto& t : tensors_) {
-        if (t)
+        if (t) {
             ++n;
+        }
     }
     return n;
 }
@@ -484,8 +535,9 @@ Status KvCachePool::BindFrom(const KvCachePool& src)
     // 薄壳转发登记（Q10 乙；SetContext 内唯一登记点）。两池同参构造
     // （层表一致）由调用方保证；此处守 size + 同层表防御。
     std::lock_guard<std::mutex> lk(mtx_);
-    if (this == &src)
+    if (this == &src) {
         return Status::SUCCESS; // 自指 no-op（幂等防御）
+    }
     if (src.tensors_.size() != tensors_.size() || src.kv_layer_ids_ != kv_layer_ids_) {
         CANN_LLM_LOGE("kv_pool.bind_from: pool layout mismatch (self kv_layers=%zu, "
                       "src kv_layers=%zu) — 两池必须同参构造",
@@ -535,11 +587,13 @@ const std::vector<int>& KvCachePool::KvLayerIds() const noexcept { return kv_lay
 
 std::shared_ptr<ITensorBuffer> KvCachePool::TensorAt(int layer, int kv) const noexcept
 {
-    if (layer < 0 || kv < 0 || kv > 1)
+    if (layer < 0 || kv < 0 || kv > 1) {
         return nullptr;
+    }
     const int pos = LayerPos(layer);
-    if (pos < 0)
+    if (pos < 0) {
         return nullptr; // 非建池层 / 未声明
+    }
     const std::size_t idx = static_cast<std::size_t>(pos) * 2 + static_cast<std::size_t>(kv);
     return idx < tensors_.size() ? tensors_[idx] : nullptr;
 }

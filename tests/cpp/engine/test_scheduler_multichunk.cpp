@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 // Scheduler 多块 prefill 出口语义 UT（is_prefill_last 旗，
 // tmp_docs/fix_prefill_sample_cache_update_202610222243.md §3 S6）。
 // 覆盖契约（UT-TC-SCHED-301..304）：
@@ -398,6 +406,34 @@ TEST_F(SchedulerMultiChunkTest, SingleChunkSetsBothFlags_TC302)
     EXPECT_EQ(pool_->TotalWritten(0), 6u);
     EXPECT_EQ(req->status.load(), RequestStatus::Decoding);
     EXPECT_EQ(sched_->PendingPrefillCount(), 0);
+}
+
+// A one-token prompt still runs the prefill graph. All eight static position
+// lanes must be rewritten; routing chunk_len==1 through decode leaves stale lanes.
+TEST_F(SchedulerMultiChunkTest, SingleTokenKeepsPrefillGraphGeometry)
+{
+    const auto& tensors = prefill_exec_->InputTensors();
+    const auto& names = prefill_exec_->InputNameIndex();
+    auto* positions = static_cast<int32_t*>(tensors.at(names.at("position_ids"))->GetData());
+    auto* write_positions = static_cast<int32_t*>(tensors.at(names.at("new_kv_cache_pos"))->GetData());
+    for (int i = 0; i < 8; ++i) {
+        positions[i] = -99;
+        write_positions[i] = -99;
+    }
+    auto req = std::make_shared<RequestImpl>();
+    req->context_id.value = 41;
+    req->prompt_ids = mc_sched_mock::MakeIds(1);
+    RequestId id;
+    ASSERT_TRUE(sched_->Submit({req->prompt_ids}, req, &id).ok());
+    StepOutput out;
+    ASSERT_TRUE(sched_->Step(&out).ok());
+    EXPECT_TRUE(out.is_prefill);
+    EXPECT_TRUE(out.is_prefill_last);
+    EXPECT_EQ(pool_->TotalWritten(0), 1u);
+    for (int i = 0; i < 8; ++i) {
+        EXPECT_EQ(positions[i], i);
+        EXPECT_EQ(write_positions[i], i);
+    }
 }
 
 // UT-TC-SCHED-303: 空块守卫就绪路径（Fix B 防御纵深）——空块链（外层空）

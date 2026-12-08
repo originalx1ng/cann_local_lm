@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
 set -euo pipefail
 #=============================================================================
 # package_run.sh — 打 cann_lm_compile .run 自解压安装包 (makeself)
@@ -56,7 +64,7 @@ cat > "$STAGE/set_env.sh" <<'EOF'
 # 前置: 安装机需先 source CANN set_env.sh (提供 CANN lib64 / simulator / driver / opp)
 #
 # 用法: source /opt/cann-local-lm/set_env.sh
-# SOC 为 Kirin 系 (KirinX90/Kirin9030/...) 时自动进入 mobile 分支
+# SOC 为 Kirin 系 (KirinX90/KirinXE90/...) 时自动进入 mobile 分支
 # (外置权重 + 权重共享算子 + GE python 插件 op_cpu/op_pass), 无需额外参数。
 # 切换目标: export SOC_VERSION=Ascend910_9362 (或任意非 Kirin 值) 即关闭 mobile 分支。
 #

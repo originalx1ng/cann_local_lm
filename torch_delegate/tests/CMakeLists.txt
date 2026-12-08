@@ -52,10 +52,13 @@ set(TORCH_DELEGATE_FIXTURE_OUTPUTS
     "${FIXTURES_DIR}/missing_op_type.epair"
     "${FIXTURES_DIR}/annotated_mm_add.epair"
     "${FIXTURES_DIR}/annotated_mm_add_bad_shape_dim.epair"
+    "${FIXTURES_DIR}/annotated_mm_add_corrupted_record.epair"
     "${FIXTURES_DIR}/annotated_mixed.epair"
     "${FIXTURES_DIR}/annotated_host_cpu_shape_variants.epair"
     "${FIXTURES_DIR}/annotated_host_cpu_non4byte_inputs.epair"
     "${FIXTURES_DIR}/annotated_host_cpu_default_args.epair"
+    "${FIXTURES_DIR}/annotated_host_cpu_bad_scalar_arg.epair"
+    "${FIXTURES_DIR}/annotated_host_cpu_as_strings_arg.epair"
     "${FIXTURES_DIR}/annotated_converter_no_ops.epair"
     "${FIXTURES_DIR}/annotated_attr_types.epair"
     "${FIXTURES_DIR}/annotated_fallback_with_attrs.epair"
@@ -135,8 +138,10 @@ target_link_libraries(torch_delegate_tests PRIVATE
     torch_delegate_backend
     # 下面链接libtorch, arm平台链接时找不到torch.libs下的so
     libtorch_cpu::libtorch_cpu
-    acl_rt
+    # CANN 9.3 also exports ACL entry points from acl_rt. Resolve the test
+    # implementations first so these unit tests never initialize real hardware.
     cann_stub
+    acl_rt
     GTest::gtest_main
     nlohmann_json::nlohmann_json
     dl

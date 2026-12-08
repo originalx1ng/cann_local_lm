@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 // 输入组装器单元测试（v0.13：按 INPUT_INFO.md 设计填 position_ids/new_kv_cache_pos/attention_mask）。
 // 关联 docs/model_executor/INPUT_INFO.md。
 // gemma4 双 bool mask 用例（GemmaMaskTest）关联 docs/mask_fill.md / mask_fill_detail.md；
@@ -1675,6 +1683,60 @@ TEST(GemmaMaskTest, DecodePosOverwritesStaleAllLanes)
 
 // U7: float prefill 跨 kv_max 绕回正例——abs_start=15、chunk_len=4（预算闸
 // 放行后单轮超 kv_max 输入），npos=[15,0,1,2]（MapSlot 跳变）；
+TEST(InputAssemblerTest, FloatPrefillShortChunkOverwritesAllPositions)
+{
+    UT_NEED_BACKEND();
+    Fixture f;
+    SlotId slot = -1;
+    ASSERT_TRUE(f.pool->AllocKvSlot(&slot).ok());
+    auto inputs = InputSet::Make(1, 4, 16);
+    ASSERT_TRUE(f.asm_->AssemblePrefill(slot, 4, inputs.tensors, inputs.name_index).ok());
+    ASSERT_TRUE(f.asm_->AssemblePrefill(slot, 2, inputs.tensors, inputs.name_index).ok());
+    for (int i = 0; i < 4; ++i) {
+        EXPECT_EQ(ReadI32(inputs.at("position_ids"), i), 4 + i);
+        EXPECT_EQ(ReadI32(inputs.at("new_kv_cache_pos"), i), 4 + i);
+    }
+    EXPECT_EQ(f.pool->TotalWritten(slot), 6u);
+    EXPECT_FLOAT_EQ(ReadF32(inputs.at("attention_mask"), 16 + 6), -FLT_MAX);
+}
+
+TEST(InputAssemblerTest, FloatPrefillRejectsIncompletePositionBuffers)
+{
+    UT_NEED_BACKEND();
+    Fixture f;
+    SlotId slot = -1;
+    ASSERT_TRUE(f.pool->AllocKvSlot(&slot).ok());
+    auto inputs = InputSet::Make(1, 4, 16);
+    inputs.at("new_kv_cache_pos") = MakeTensor({1, 5}, DataType::INT32);
+    EXPECT_EQ(f.asm_->AssemblePrefill(slot, 2, inputs.tensors, inputs.name_index).code, Status::INVALID_ARGUMENT);
+    EXPECT_EQ(f.pool->TotalWritten(slot), 0u);
+}
+
+TEST(InputAssemblerTest, FloatPrefillPaddingDoesNotWrapOntoLiveCache)
+{
+    UT_NEED_BACKEND();
+    Fixture f;
+    SlotId slot = -1;
+    ASSERT_TRUE(f.pool->AllocKvSlot(&slot).ok());
+    ASSERT_TRUE(f.pool->Advance(slot, 13).ok());
+    auto inputs = InputSet::Make(1, 4, 16);
+    ASSERT_TRUE(f.asm_->AssemblePrefill(slot, 2, inputs.tensors, inputs.name_index).ok());
+    EXPECT_EQ(ReadI32(inputs.at("new_kv_cache_pos"), 2), 15);
+    EXPECT_EQ(ReadI32(inputs.at("new_kv_cache_pos"), 3), 15);
+    EXPECT_EQ(ReadI32(inputs.at("position_ids"), 3), 15);
+    auto* embeddings = static_cast<uint16_t*>(inputs.at("input_embed")->GetData());
+    embeddings[0] = 0x3c00u;
+    embeddings[4] = 0x4000u;
+    ASSERT_TRUE(f.asm_->AssemblePrefill(slot, 1, inputs.tensors, inputs.name_index).ok());
+    for (int i = 0; i < 4; ++i) {
+        EXPECT_EQ(ReadI32(inputs.at("position_ids"), i), 15);
+        EXPECT_EQ(ReadI32(inputs.at("new_kv_cache_pos"), i), 15);
+        EXPECT_EQ(ReadF16Bits(inputs.at("input_embed"), i * 4), 0x3c00u);
+        EXPECT_FLOAT_EQ(ReadF32(inputs.at("attention_mask"), i * 16), 0.0f);
+    }
+    EXPECT_EQ(f.pool->TotalWritten(slot), 16u);
+}
+
 // mask：q=15..18 全部 ≥ kv_max-1=15 → 四行皆走 WriteFloatMask 全环短路
 // （逻辑位集 [0,q] 覆盖全环整行 attend——本例 rows=4=chunk_len 无 padding 行
 // 语义；含 padding 行的短路/屏蔽形态由 bool 侧用例覆盖）。

@@ -1,3 +1,11 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
 """Saver — export model to epair format with tokenizer and config."""
 
 import dataclasses
@@ -181,8 +189,12 @@ def save_epair(
     if use_embeddings:
         _assert_externalized_not_lifted(ep, wrapper.host_side_weight_names())
 
-    config = EpairConfig()
-    config.whitelist_decompositions.update(_EXTRA_DECOMPOSITION_OPS)
+    if whitelist_decompositions is None:
+        merged_whitelist = set(EpairConfig().whitelist_decompositions)
+    else:
+        merged_whitelist = set(whitelist_decompositions)
+    merged_whitelist.update(_EXTRA_DECOMPOSITION_OPS)
+    config = EpairConfig(whitelist_decompositions=merged_whitelist)
     with lite_export_context(lite_config):
         epair = torch_delegate.export_to_epair(ep, config)
     _rename_epair_runtime_inputs(epair, wrapper)
@@ -313,9 +325,11 @@ def save_epair_prefill_decode(
     if use_embeddings:
         _assert_externalized_not_lifted(prefill_ep, wrapper.host_side_weight_names())
     if whitelist_decompositions is None:
-        whitelist_decompositions = set(EpairConfig().whitelist_decompositions)
-    whitelist_decompositions.update(_EXTRA_DECOMPOSITION_OPS)
-    config = EpairConfig(whitelist_decompositions=whitelist_decompositions)
+        merged_whitelist = set(EpairConfig().whitelist_decompositions)
+    else:
+        merged_whitelist = set(whitelist_decompositions)
+    merged_whitelist.update(_EXTRA_DECOMPOSITION_OPS)
+    config = EpairConfig(whitelist_decompositions=merged_whitelist)
     with lite_export_context(lite_config):
         prefill_epair = torch_delegate.export_to_epair(prefill_ep, config)
     _rename_epair_runtime_inputs(prefill_epair, wrapper)

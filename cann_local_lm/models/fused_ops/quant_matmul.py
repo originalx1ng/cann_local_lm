@@ -1,3 +1,11 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
 # Copyright 2026 The xLLM Authors. All Rights Reserved.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -128,7 +136,7 @@ if not _HAS_TORCH_NPU:
         if transpose_x2:
             w = w.transpose(-1, -2)
             sc = sc.transpose(-1, -2)
-        group = group_sizes[2] if group_sizes else 1
+        group = group_sizes[-1] if group_sizes else 1
         if group > 1 and w.dim() >= 2:
             # sc [K//group, N] -> expand to [K, N]
             sc_exp = sc.repeat_interleave(group, dim=-2)

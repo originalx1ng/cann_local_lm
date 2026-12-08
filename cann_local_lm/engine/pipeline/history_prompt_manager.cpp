@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 // HistoryPromptManager 实现 —— PromptCache 缓存台账（design §3.2 规则表）。
 #include "pipeline/history_prompt_manager.h"
 
@@ -10,7 +18,7 @@ std::size_t HistoryPromptManager::MatchCachedTokens(const std::vector<TokenId>& 
                                                     MatchStats* stats)
 {
     std::lock_guard<std::mutex> lk(mtx_);
-    auto fill_stats = [&](std::size_t lcp, bool wrapped) {
+    auto fill_stats = [this, stats](std::size_t lcp, bool wrapped) {
         if (stats) {
             stats->history_len = tokens_.size();
             stats->lcp = lcp;
@@ -33,8 +41,9 @@ std::size_t HistoryPromptManager::MatchCachedTokens(const std::vector<TokenId>& 
     //    逐位比对（单 batch 端侧量级，spec 非目标：无哈希/分块加速）。
     const std::size_t common = std::min(tokens_.size(), input.size());
     std::size_t lcp = 0;
-    while (lcp < common && tokens_[lcp] == input[lcp])
+    while (lcp < common && tokens_[lcp] == input[lcp]) {
         ++lcp;
+    }
     const std::size_t ledger_len = tokens_.size();
 
     // 2. 绕回判定（R6 + sliding_kv_seq_dim_rebind D6）：wrapped = 台账长 >

@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
 set -euo pipefail
 #=============================================================================
 # pull_models.sh — 从 ModelScope / HuggingFace 拉取 HF 格式模型到本地
@@ -32,15 +40,48 @@ NO_LFS=0
 JOBS="${JOBS:-1}"
 MODELS=()
 
+require_option_value() {
+    if [[ $# -lt 2 || -z "$2" || "$2" == --* || "$2" == -[a-zA-Z]* ]]; then
+        echo "ERROR: $1 需要有效参数值" >&2
+        exit 1
+    fi
+}
+
+validate_positive_int() {
+    local opt="$1"
+    local val="$2"
+    if [[ ! "$val" =~ ^[0-9]+$ ]]; then
+        echo "ERROR: $opt 需为正整数, 得到: $val" >&2
+        exit 1
+    fi
+    while [[ ${#val} -gt 1 && "$val" == 0* ]]; do
+        val="${val#0}"
+    done
+    if [[ ${#val} -gt 10 || "$val" == "0" ]]; then
+        echo "ERROR: $opt 需为 1..2147483647 范围正整数, 得到: $2" >&2
+        exit 1
+    fi
+    if [[ ${#val} -eq 10 ]]; then
+        local head="${val%?}"
+        local tail="${val#${head}}"
+        if [[ "$head" -gt 214748364 ]] || { [[ "$head" -eq 214748364 ]] && [[ "$tail" -gt 7 ]]; }; then
+            echo "ERROR: $opt 需为 1..2147483647 范围正整数, 得到: $2" >&2
+            exit 1
+        fi
+    fi
+    PARSED_POSITIVE_INT="$val"
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --output-dir)    OUTPUT_DIR="$2"; shift 2;;
-        --source)        SOURCE="$2"; shift 2;;
-        --jobs)          JOBS="$2"; shift 2;;
+        --output-dir)    require_option_value "$@"; OUTPUT_DIR="$2"; shift 2;;
+        --source)        require_option_value "$@"; SOURCE="$2"; shift 2;;
+        --jobs)          require_option_value "$@"; validate_positive_int "$1" "$2"; JOBS="$PARSED_POSITIVE_INT"; shift 2;;
         --skip-existing) SKIP_EXISTING=1; shift;;
         --no-lfs)        NO_LFS=1; shift;;
         -h|--help)       grep -E '^# ' "$0" | sed 's/^# //'; exit 0;;
         --) shift; while [[ $# -gt 0 ]]; do MODELS+=("$1"); shift; done;;
+        -*)              echo "ERROR: 未知选项: $1" >&2; exit 1;;
         *)               MODELS+=("$1"); shift;;
     esac
 done
@@ -49,9 +90,8 @@ if [[ ${#MODELS[@]} -eq 0 ]]; then
     echo "ERROR: 至少指定一个 model_id (org/name 格式, 如 Qwen/Qwen3-0.6B). 用 --help 查看用法" >&2
     exit 1
 fi
-if ! [[ "$JOBS" =~ ^[0-9]+$ ]] || [[ "$JOBS" -lt 1 ]]; then
-    echo "ERROR: --jobs 需为正整数, 得到: $JOBS" >&2; exit 1
-fi
+validate_positive_int "JOBS" "$JOBS"
+JOBS="$PARSED_POSITIVE_INT"
 if ! git lfs version >/dev/null 2>&1; then
     echo "ERROR: git-lfs 未安装 (apt install git-lfs 或 https://git-lfs.com)" >&2
     exit 1
@@ -103,14 +143,19 @@ verify_one() {
     fi
     [[ $NO_LFS -eq 1 ]] && { echo "[meta]  $model_id"; return 0; }
 
-    local bad=0 f sz
+    local bad=0 found=0 f sz
     while IFS= read -r -d '' f; do
+        found=1
         sz=$(stat -c%s "$f" 2>/dev/null || stat -f%z "$f" 2>/dev/null || echo 0)
         if [[ $sz -lt 1024 ]]; then
             echo "[warn]  $model_id 权重为 LFS 指针 (未下载完整): $(basename "$f")" >&2
             bad=1
         fi
     done < <(find "$target" -maxdepth 1 \( -name '*.safetensors' -o -name '*.bin' \) -print0 2>/dev/null)
+    if [[ $found -eq 0 ]]; then
+        echo "[fail]  $model_id 未找到权重文件 (*.safetensors 或 *.bin): $target" >&2
+        return 1
+    fi
     [[ $bad -eq 0 ]] && echo "[ok]    $model_id"
     return $bad
 }

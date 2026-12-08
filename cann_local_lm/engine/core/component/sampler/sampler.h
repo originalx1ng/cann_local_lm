@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 // cann_local_lm/engine/core/component/sampler/sampler.h — L3 Sampler 组件
 //
 // 算法本体（6 步流水线，无状态静态纯函数，接口形态不变）：
@@ -33,6 +41,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <random>
 #include <vector>
 
 namespace cann_local_lm::engine {
@@ -73,6 +82,8 @@ struct SamplerOutput {
 // Sampler：算法层（静态纯函数，无需实例化）+ 引擎接入层（成员方法，pipeline 按值持有）。
 class Sampler {
 public:
+    using RandomState = std::optional<std::mt19937_64>;
+
     Sampler() = default;
     explicit Sampler(size_t vocab_size) : vocab_size_(vocab_size) {}
 
@@ -88,6 +99,9 @@ public:
     //                       （无法安全推导行宽）。
     Status Sample(ITensorBuffer& batch_logits, int slot, const SamplingParams& params,
                   const std::vector<TokenId>& generated_ids, TokenId* out);
+    // The caller owns one state per request and reuses it across generation steps.
+    Status Sample(ITensorBuffer& batch_logits, int slot, const SamplingParams& params,
+                  const std::vector<TokenId>& generated_ids, TokenId* out, RandomState& random);
 
     // ── 算法层（对外唯一入口 + 6 步纯函数；公开以供独立单测。均不改输入语义：
     //    返回新 vector，入参按值 move）──
@@ -105,6 +119,9 @@ public:
     static int32_t Pick(const std::vector<float>& probs, bool do_sample, std::optional<uint64_t> seed);
 
 private:
+    static SamplerOutput SampleWithState(SamplerInputs in, const SamplerConfig& cfg, RandomState& random);
+    static int32_t PickWithState(const std::vector<float>& probs, std::optional<uint64_t> seed, RandomState& random);
+
     size_t vocab_size_ = 0; // ModelConfig 注入（Configure，pipeline Load 期）
 };
 

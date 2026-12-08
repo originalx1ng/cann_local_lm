@@ -15,6 +15,7 @@ import torch
 import torch_npu  # noqa: F401
 
 from examples.auto import AutoModelForCausalLM
+from examples.common.dflash_cli import add_capture_arguments, capture_dflash
 from examples.common.export import save_pt2
 
 from . import adapter
@@ -123,9 +124,7 @@ def main() -> None:
     parser.add_argument(
         "--model-path",
         type=Path,
-        default=Path(
-            os.environ.get("MODEL_PATH", "/mnt/workspace/models/gemma-4-E2B-it")
-        ),
+        default=os.environ.get("MODEL_PATH"),
     )
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument("--max-seq-len", type=int)
@@ -134,7 +133,12 @@ def main() -> None:
     parser.add_argument(
         "--dynamic-prefill", action=argparse.BooleanOptionalAction, default=None
     )
+    add_capture_arguments(parser)
     args = parser.parse_args()
+    if args.model_path is None:
+        raise ValueError("set MODEL_PATH or pass --model-path to the local checkpoint")
+    if capture_dflash(args):
+        return
     max_seq_len = args.max_seq_len
     if max_seq_len is None:
         legacy_default = "2048" if args.mode == "unified" else "8"
@@ -170,7 +174,7 @@ def main() -> None:
     model.requires_grad_(False)
     if args.mode == "split":
         output_dir = args.output_dir or Path(
-            os.environ.get("OUT_ROOT", "/mnt/workspace/scratch_gemma4_pd")
+            os.environ.get("OUT_ROOT", "/tmp/gemma4_executorch_npu")
         )
         export_split(
             model,

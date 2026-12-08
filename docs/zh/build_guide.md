@@ -152,7 +152,7 @@ cd /path/to/cann-local-lm
 
 # 1. torch-delegate：仓内源码构建（build.sh 自动创建 .venv [torch 2.9.0+cpu] + 编译 whl）
 mkdir -p deps && cp -a torch_delegate deps/torch-delegate
-cd deps/torch-delegate && ./build.sh && .venv/bin/pip install --no-deps output/package/torch_delegate-*.whl
+(cd deps/torch-delegate && ./build.sh && .venv/bin/pip install --no-deps output/package/torch_delegate-*.whl)
 
 # 2. torchair（二选一）：
 ```
@@ -163,6 +163,7 @@ cd deps/torch-delegate && ./build.sh && .venv/bin/pip install --no-deps output/p
 # .venv/bin/pip 即上一步 torch-delegate build.sh 创建的 P1 venv
 cd /path/to/cann-local-lm
 git clone https://gitcode.com/Ascend/torchair.git deps/torchair
+(
 cd deps/torchair
 
 # ⚠️ 两个变量都要设，且不能用 realpath：
@@ -179,9 +180,10 @@ PYTHON_BIN_PATH="$VENV_PY" TARGET_PYTHON_PATH="$VENV_PY" bash build.sh -c
 # 装 whl（--no-deps 避免 pip 拉入 torch_npu；torchair 运行时依赖需手动补）
 ../torch-delegate/.venv/bin/pip install --no-deps output/torchair-*.whl
 ../torch-delegate/.venv/bin/pip install packaging cloudpickle
+)
 ```
 
-> **验证 configure 选对 torch**：构建后 `cat tools/TORCH_VERSION` 应为 `20900`（torch 2.9.0）。若为 `20701`（torch 2.7.1）说明命中了系统 python 的 torch，`_torchair.so` ABI 不匹配，import 时报 `undefined symbol: _ZN2at14RecordFunction6beforeEPKcl`——需清除 `tools/TORCH_VERSION` 缓存后用正确的 `PYTHON_BIN_PATH` 重新构建。
+> **验证 configure 选对 torch**：构建后 `cat deps/torchair/tools/TORCH_VERSION` 应为 `20900`（torch 2.9.0）。若为 `20701`（torch 2.7.1）说明命中了系统 python 的 torch，`_torchair.so` ABI 不匹配，import 时报 `undefined symbol: _ZN2at14RecordFunction6beforeEPKcl`——需清除 `deps/torchair/tools/TORCH_VERSION` 缓存后用正确的 `PYTHON_BIN_PATH` 重新构建。
 
 **方式 B：从 torch_npu whl 提取**（`.so` 来自 torch_npu 官方构建，须匹配 torch 版本）
 
@@ -266,7 +268,7 @@ source /opt/cann-local-lm/set_env.sh         # cann-local-lm
 
 ## 编译环境变量（GE / mobile）
 
-`set_env.sh` 会按 `SOC_VERSION` 自动设置下列变量：**Kirin 系（`KirinX90` / `Kirin9030` / …）自动进入 mobile 编译链**，其余 SOC 不设 mobile 相关项。一般无需手工设置，仅在需要覆盖默认值时手动 `export`。
+`set_env.sh` 会按 `SOC_VERSION` 自动设置下列变量：**Kirin 系（`KirinX90` / `KirinXE90` / …）自动进入 mobile 编译链**，其余 SOC 不设 mobile 相关项。一般无需手工设置，仅在需要覆盖默认值时手动 `export`。
 
 | 变量 | 默认 | 作用 | 何时需要改 |
 |------|------|------|-----------|
@@ -328,7 +330,7 @@ bash scripts/build.sh check
 
 # Part 3: 速查
 
-## 版本配置（`scripts/build.conf`）
+## 版本配置（`scripts/cann_lm_compile/build.conf`）
 
 | 变量 | 默认 | 说明 |
 |------|------|------|
@@ -338,7 +340,7 @@ bash scripts/build.sh check
 | `CONVERTER_PYTHON` | `${TORCH_DELEGATE_HOME}/.venv/bin/python` | P1 venv python |
 | `DOPT_PYTHON` | _(自动探测)_ | P2系统python（量化NPU用） |
 
-> 任一变量已在环境中设置则不覆盖。切换版本/路径改 `scripts/build.conf` 或export覆盖。
+> 任一变量已在环境中设置则不覆盖。切换版本/路径改 `scripts/cann_lm_compile/build.conf` 或export覆盖。
 
 ## scripts/build.sh subcommand flags
 
@@ -427,7 +429,7 @@ OHOS工具链cmake传递的冗余flag，**无害**，不影响编译结果。
 
 - `build.sh` — 根构建入口（`--pkg` 全量构建 + `-u` UT）
 - `scripts/build.sh` — 日常开发构建入口（subcommand调度）
-- `scripts/build.conf` — 版本号 + 路径默认值
+- `scripts/cann_lm_compile/build.conf` — 版本号 + 路径默认值
 - `scripts/set_env.sh` — converter+compile统一env
 - `scripts/cann_lm_compile/build_cpp.sh` — C++ 构建
 - `scripts/cann_lm_compile/package_run.sh` — 打 `.run` 包

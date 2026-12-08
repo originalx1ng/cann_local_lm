@@ -265,7 +265,7 @@ cann_local_lm/
 - [安全声明](SECURITY.md)
 - [许可证](LICENSE)
 - [构建指南](docs/zh/build_guide.md)
-- [所属SIG](https://gitcode.com/cann/community/tree/master/CANN/sigs/device-ai)
+- [所属SIG](https://gitcode.com/cann/community/tree/master/CANN/sigs/local-ai)
 
 ## 💬 反馈与交流
 

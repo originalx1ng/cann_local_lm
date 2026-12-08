@@ -10,6 +10,7 @@
 #include <acl/acl.h>
 
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <cstring>
@@ -19,8 +20,10 @@
 #include <mutex>
 #include <new>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -32,6 +35,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "executorch_npu/invocation.h"
 #include "executorch_npu/manifest.h"
 #include "executorch_npu/sha256.h"
 #include "executorch_npu/state.h"
@@ -288,9 +292,16 @@ class SharedWeightCache {
 
 struct StateTensorCopy {
   std::vector<uint8_t> data;
+  // Zero-filled implicit initializer: bytes come from PinnedZeroBuffer, not data.
+  bool is_zero = false;
+  size_t nbytes = 0;
   std::string dtype;
   std::vector<int64_t> shape;
 };
+
+size_t StateTensorBytes(const StateTensorCopy &copy) {
+  return copy.is_zero ? copy.nbytes : copy.data.size();
+}
 
 struct StateDefinition {
   std::string dtype;
@@ -321,18 +332,56 @@ struct CachedState {
   void *next = nullptr;
   size_t nbytes = 0;
   bool reset_done = false;
+  bool next_matches_current = true;
 };
+
+uint64_t NextStateEpoch() {
+  static std::atomic<uint64_t> epoch{0};
+  return ++epoch;
+}
 
 struct StateNamespace {
   explicit StateNamespace(int device_id_value) : device_id(device_id_value) {}
+  ~StateNamespace() {
+    if (copy_stream != nullptr) {
+      aclrtSetDevice(device_id);
+      aclrtDestroyStream(copy_stream);
+    }
+  }
 
   int device_id;
+  aclrtStream copy_stream = nullptr;
   bool released = false;
+  uint64_t transaction_epoch = NextStateEpoch();
   std::mutex execution_mutex;
   std::unordered_map<std::string, StateDefinition> definitions;
   std::unordered_map<std::string, StateTensorCopy> initializers;
   std::unordered_map<std::string, std::shared_ptr<CachedState>> states;
 };
+
+struct DeviceCopy {
+  void *destination;
+  const void *source;
+  size_t nbytes;
+};
+
+bool CopyStateBatch(StateNamespace &entry, const std::vector<DeviceCopy> &copies) {
+  if (copies.empty()) return true;
+  if (entry.copy_stream == nullptr && !CheckAcl(aclrtCreateStream(&entry.copy_stream), "create state copy stream"))
+    return false;
+  bool submitted = true;
+  for (const auto &copy : copies) {
+    if (!CheckAcl(aclrtMemcpyAsync(copy.destination, copy.nbytes, copy.source, copy.nbytes, ACL_MEMCPY_DEVICE_TO_DEVICE,
+                                   entry.copy_stream),
+                  "enqueue state copy")) {
+      submitted = false;
+      break;
+    }
+  }
+  // Drain even on an enqueue failure before allowing retry or namespace release.
+  const bool completed = CheckAcl(aclrtSynchronizeStream(entry.copy_stream), "complete state copies");
+  return submitted && completed;
+}
 
 bool StateTensorIsValid(const StateTensorData &tensor) {
   if (tensor.data == nullptr || tensor.nbytes == 0 || tensor.dtype == nullptr || tensor.dtype[0] == '\0' ||
@@ -367,7 +416,8 @@ bool MakeZeroStateInitializer(const StateBinding &binding, StateTensorCopy *init
   }
   initializer->dtype = binding.dtype;
   initializer->shape = binding.shape;
-  initializer->data.assign(nbytes, 0);
+  initializer->is_zero = true;
+  initializer->nbytes = nbytes;
   return true;
 }
 
@@ -380,8 +430,51 @@ std::string StateOwnerIdentity(const Manifest &manifest) {
   return manifest.method + "#" + std::to_string(manifest.delegate_index);
 }
 
+struct StateCopyPlan {
+  std::unordered_set<CachedState *> destinations;
+  std::vector<DeviceCopy> staging;
+  std::vector<DeviceCopy> mirrors;
+};
+
+StateStatus PrepareStateCopies(const StateNamespace &entry, const StateSliceCopy *copies, size_t count,
+                               StateCopyPlan &plan) {
+  plan.staging.reserve(count);
+  plan.mirrors.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    const auto &copy = copies[i];
+    if (!copy.source_state || !copy.destination_state || copy.nbytes == 0) return StateStatus::kInvalidArgument;
+    auto source = entry.states.find(copy.source_state), target = entry.states.find(copy.destination_state);
+    if (source == entry.states.end() || target == entry.states.end()) return StateStatus::kNotFound;
+    const auto source_def = entry.definitions.find(source->first), target_def = entry.definitions.find(target->first);
+    if (source_def == entry.definitions.end() || target_def == entry.definitions.end())
+      return StateStatus::kInvalidState;
+    if (source_def->second.dtype != target_def->second.dtype || copy.source_offset > source->second->nbytes ||
+        copy.nbytes > source->second->nbytes - copy.source_offset || copy.destination_offset > target->second->nbytes ||
+        copy.nbytes > target->second->nbytes - copy.destination_offset) {
+      return StateStatus::kInvalidArgument;
+    }
+    auto *state = target->second.get();
+    if (plan.destinations.insert(state).second && !state->next_matches_current)
+      plan.staging.push_back({state->next, state->current, state->nbytes});
+    auto *staged = static_cast<uint8_t *>(state->next) + copy.destination_offset;
+    plan.staging.push_back(
+        {staged, static_cast<const uint8_t *>(source->second->current) + copy.source_offset, copy.nbytes});
+    // After publication the old current bank is the mirror and the staged bank is current.
+    plan.mirrors.push_back({static_cast<uint8_t *>(state->current) + copy.destination_offset, staged, copy.nbytes});
+  }
+  return StateStatus::kOk;
+}
+
 class DeviceStateCache {
  public:
+  StateStatus Create(int device_id, const std::string &name) {
+    if (device_id < 0 || name.empty()) return StateStatus::kInvalidArgument;
+    std::lock_guard<std::mutex> lock(namespaces_mutex_);
+    const auto key = NamespaceKey(device_id, name);
+    if (namespaces_.count(key)) return StateStatus::kInvalidState;
+    namespaces_.emplace(key, std::make_shared<StateNamespace>(device_id));
+    return StateStatus::kOk;
+  }
   static DeviceStateCache &Instance() {
     static DeviceStateCache cache;
     return cache;
@@ -437,8 +530,64 @@ class DeviceStateCache {
     }
     std::string error;
     std::shared_ptr<CachedState> state = GetOrCreateStateLocked(*entry, state_id, copy, &error);
-    if (!state || !CopyToStateBuffers(*state, copy.data.data(), copy.data.size(), &error)) {
+    if (!state || !CopyToStateBuffers(*state, copy, &error)) {
       return StateStatus::kResourceError;
+    }
+    entry->transaction_epoch = NextStateEpoch();
+    return StateStatus::kOk;
+  }
+
+  StateStatus Ensure(int device_id, const std::string &name, const StateBinding &binding) {
+    if (device_id < 0 || name.empty() || binding.state_id.empty()) return StateStatus::kInvalidArgument;
+    size_t nbytes = 0;
+    if (!StateZeroInitializerBytes(binding, &nbytes)) {
+      return StateStatus::kInvalidArgument;
+    }
+    auto entry = GetOrCreate(device_id, name);
+    std::lock_guard<std::mutex> lock(entry->execution_mutex);
+    if (entry->released) return StateStatus::kInvalidState;
+    auto definition = entry->definitions.find(binding.state_id);
+    if (definition != entry->definitions.end() && !StateDefinitionMatches(definition->second, binding)) {
+      return StateStatus::kInvalidArgument;
+    }
+    if (entry->states.count(binding.state_id)) return StateStatus::kOk;
+    if (entry->initializers.count(binding.state_id)) return StateStatus::kInvalidState;
+    if (!EnsureAclInitialized()) return StateStatus::kResourceError;
+    std::string error;
+    if (!CreateStateLocked(*entry, binding.state_id, nullptr, nbytes, &error)) return StateStatus::kResourceError;
+    entry->definitions.emplace(
+        binding.state_id,
+        StateDefinition{binding.dtype, binding.shape, binding.reset_policy, binding.host_visibility, {}});
+    return StateStatus::kOk;
+  }
+
+  StateStatus Epoch(int device_id, const std::string &name, uint64_t *epoch) {
+    if (epoch == nullptr || device_id < 0 || name.empty()) return StateStatus::kInvalidArgument;
+    auto entry = Find(device_id, name);
+    if (!entry) return StateStatus::kNotFound;
+    std::lock_guard<std::mutex> lock(entry->execution_mutex);
+    if (entry->released) return StateStatus::kNotFound;
+    *epoch = entry->transaction_epoch;
+    return StateStatus::kOk;
+  }
+
+  StateStatus CommitSlices(int device_id, const std::string &name, uint64_t epoch, const StateSliceCopy *copies,
+                           size_t count) {
+    if (device_id < 0 || name.empty() || copies == nullptr || count == 0) return StateStatus::kInvalidArgument;
+    auto entry = Find(device_id, name);
+    if (!entry) return StateStatus::kNotFound;
+    std::lock_guard<std::mutex> lock(entry->execution_mutex);
+    if (entry->released || entry->transaction_epoch != epoch) return StateStatus::kInvalidState;
+    StateCopyPlan plan;
+    const auto status = PrepareStateCopies(*entry, copies, count, plan);
+    if (status != StateStatus::kOk) return status;
+    if (!CheckAcl(aclrtSetDevice(device_id), "aclrtSetDevice(commit)")) return StateStatus::kResourceError;
+    for (auto *state : plan.destinations) state->next_matches_current = false;
+    if (!CopyStateBatch(*entry, plan.staging)) return StateStatus::kResourceError;
+    for (auto *state : plan.destinations) std::swap(state->current, state->next);
+    entry->transaction_epoch = NextStateEpoch();
+    if (CopyStateBatch(*entry, plan.mirrors)) {
+      for (auto *state : plan.destinations) state->next_matches_current = true;
     }
     return StateStatus::kOk;
   }
@@ -524,40 +673,76 @@ class DeviceStateCache {
 
   std::shared_ptr<CachedState> GetOrCreateStateLocked(StateNamespace &entry, const std::string &state_id,
                                                       const StateTensorCopy &initializer, std::string *error) {
+    const size_t nbytes = StateTensorBytes(initializer);
     const auto existing = entry.states.find(state_id);
     if (existing != entry.states.end()) {
-      if (existing->second->nbytes != initializer.data.size()) {
+      if (existing->second->nbytes != nbytes) {
         *error = "state byte size changed: " + state_id;
         return nullptr;
       }
       return existing->second;
     }
-    if (!CheckAcl(aclrtSetDevice(entry.device_id), "aclrtSetDevice")) {
-      *error = "failed to select device for state";
+    return CreateStateLocked(entry, state_id, &initializer, nbytes, error);
+  }
+
+  std::shared_ptr<CachedState> CreateStateLocked(StateNamespace &entry, const std::string &state_id,
+                                                 const StateTensorCopy *initializer, size_t nbytes,
+                                                 std::string *error) {
+    auto state = std::make_shared<CachedState>(entry.device_id);
+    state->nbytes = nbytes;
+    if (!CheckAcl(aclrtSetDevice(entry.device_id), "aclrtSetDevice") ||
+        !CheckAcl(aclrtMallocAlign32(&state->current, nbytes, ACL_MEM_MALLOC_HUGE_FIRST), "allocate state") ||
+        !CheckAcl(aclrtMallocAlign32(&state->next, nbytes, ACL_MEM_MALLOC_HUGE_FIRST), "allocate state mirror")) {
+      *error = "failed to allocate state: " + state_id;
       return nullptr;
     }
-    auto state = std::make_shared<CachedState>(entry.device_id);
-    state->nbytes = initializer.data.size();
-    if (!CheckAcl(aclrtMallocAlign32(&state->current, state->nbytes, ACL_MEM_MALLOC_HUGE_FIRST),
-                  "aclrtMallocAlign32(state current)") ||
-        !CheckAcl(aclrtMallocAlign32(&state->next, state->nbytes, ACL_MEM_MALLOC_HUGE_FIRST),
-                  "aclrtMallocAlign32(state next)") ||
-        !CopyToStateBuffers(*state, initializer.data.data(), initializer.data.size(), error)) {
+    if (initializer != nullptr) {
+      if (!CopyToStateBuffers(*state, *initializer, error)) return nullptr;
+    } else if (!CheckAcl(aclrtMemset(state->current, nbytes, 0, nbytes), "zero state") ||
+               !CheckAcl(aclrtMemset(state->next, nbytes, 0, nbytes), "zero state mirror")) {
+      *error = "failed to zero state: " + state_id;
       return nullptr;
     }
     entry.states.emplace(state_id, state);
     return state;
   }
 
-  bool CopyToStateBuffers(CachedState &state, const void *source, size_t nbytes, std::string *error) {
-    if (source == nullptr || nbytes != state.nbytes || !CheckAcl(aclrtSetDevice(state.device_id), "aclrtSetDevice") ||
-        !CheckAcl(aclrtMemcpy(state.current, state.nbytes, source, nbytes, ACL_MEMCPY_HOST_TO_DEVICE),
+  bool CopyToStateBuffers(CachedState &state, const StateTensorCopy &source, std::string *error) {
+    if (StateTensorBytes(source) != state.nbytes) {
+      *error = "state byte size mismatch: " + std::to_string(StateTensorBytes(source)) + " vs " +
+               std::to_string(state.nbytes);
+      return false;
+    }
+    if (!CheckAcl(aclrtSetDevice(state.device_id), "aclrtSetDevice")) {
+      *error = "failed to select device for state";
+      return false;
+    }
+    const void *data = source.data.data();
+    // Keep the pinned buffer alive for both copies; another thread may grow it.
+    std::shared_ptr<const void> zeros;
+    std::vector<uint8_t> pageable_zeros;
+    if (source.is_zero) {
+      std::string pinned_error;
+      zeros = PinnedZeroBuffer::Acquire(state.nbytes, &pinned_error);
+      if (zeros == nullptr) {
+        // Pinned host memory is bounded by the process lock-memory limit.
+        ET_LOG(Info, "Ascend pinned zero buffer unavailable, using pageable zeros: %s", pinned_error.c_str());
+        pageable_zeros.assign(state.nbytes, 0);
+        data = pageable_zeros.data();
+      } else {
+        data = zeros.get();
+      }
+    }
+    state.next_matches_current = false;
+    if (data == nullptr ||
+        !CheckAcl(aclrtMemcpy(state.current, state.nbytes, data, state.nbytes, ACL_MEMCPY_HOST_TO_DEVICE),
                   "aclrtMemcpy(state current H2D)") ||
-        !CheckAcl(aclrtMemcpy(state.next, state.nbytes, source, nbytes, ACL_MEMCPY_HOST_TO_DEVICE),
+        !CheckAcl(aclrtMemcpy(state.next, state.nbytes, data, state.nbytes, ACL_MEMCPY_HOST_TO_DEVICE),
                   "aclrtMemcpy(state next H2D)")) {
       *error = "failed to initialize state buffers";
       return false;
     }
+    state.next_matches_current = true;
     return true;
   }
 
@@ -611,7 +796,9 @@ class StateExecution {
 
   void *Output(size_t argument_index) const {
     const auto iterator = output_by_argument_.find(argument_index);
-    return iterator == output_by_argument_.end() ? nullptr : iterator->second->state->next;
+    if (iterator == output_by_argument_.end()) return nullptr;
+    iterator->second->state->next_matches_current = false;
+    return iterator->second->state->next;
   }
 
   size_t Nbytes(size_t argument_index) const {
@@ -632,6 +819,7 @@ class StateExecution {
     for (PreparedState &prepared : states_) {
       if (HasOutput(*prepared.binding)) {
         std::swap(prepared.state->current, prepared.state->next);
+        prepared.state->next_matches_current = false;
       }
     }
   }
@@ -659,6 +847,11 @@ class StateExecution {
 
       const bool is_owner = binding.reset_owner && definition.reset_owner == current_owner;
       auto existing = state_namespace_->states.find(binding.state_id);
+      if (manifest.decoding && existing != state_namespace_->states.end() && binding.reset_policy == "never" &&
+          binding.host_visibility == "device_only") {
+        Bind(binding, existing->second);
+        continue;
+      }
       if (existing == state_namespace_->states.end() && binding.reset_policy == "on_prefill" && !is_owner) {
         *error = "on_prefill state was consumed before its reset owner: " + binding.state_id;
         return false;
@@ -699,20 +892,21 @@ class StateExecution {
         return false;
       }
       if (is_owner && !state->reset_done) {
-        if (!cache.CopyToStateBuffers(*state, source->data.data(), source->data.size(), error)) {
+        if (!cache.CopyToStateBuffers(*state, *source, error)) {
           return false;
         }
         state->reset_done = true;
       }
-      states_.push_back(PreparedState{&binding, std::move(state)});
-      PreparedState *prepared = &states_.back();
-      input_by_argument_.emplace(binding.current_input_arg, prepared);
-      // Skip output registration if next_output_arg is -1 (state not updated)
-      if (binding.next_output_arg != std::numeric_limits<size_t>::max()) {
-        output_by_argument_.emplace(binding.next_output_arg, prepared);
-      }
+      Bind(binding, std::move(state));
     }
     return true;
+  }
+
+  void Bind(const StateBinding &binding, std::shared_ptr<CachedState> state) {
+    states_.push_back(PreparedState{&binding, std::move(state)});
+    PreparedState *prepared = &states_.back();
+    input_by_argument_.emplace(binding.current_input_arg, prepared);
+    if (HasOutput(binding)) output_by_argument_.emplace(binding.next_output_arg, prepared);
   }
 
   std::shared_ptr<StateNamespace> state_namespace_;
@@ -721,6 +915,8 @@ class StateExecution {
   std::unordered_map<size_t, PreparedState *> input_by_argument_;
   std::unordered_map<size_t, PreparedState *> output_by_argument_;
 };
+
+bool IsDynamicBinding(const IoBinding &binding);
 
 struct AscendDelegateHandle {
   AscendDelegateHandle(Manifest manifest_value, FreeableBuffer &&om_value,
@@ -745,6 +941,83 @@ struct AscendDelegateHandle {
   std::condition_variable no_executions;
   size_t in_flight = 0;
   bool closing = false;
+  // Datasets and regular I/O device buffers reused across executions. The mutex
+  // grants the reuse path to one execution at a time; others build per-call.
+  std::mutex invocation_mutex;
+  std::unique_ptr<InvocationBuffers> invocation;
+  std::vector<void *> data_input_buffers;
+  std::vector<size_t> data_input_capacity;
+  std::vector<void *> data_output_buffers;
+  std::vector<size_t> data_output_capacity;
+  bool has_system_output = false;
+
+  static bool HasSystemOutput(const Manifest &manifest, aclmdlDesc *model_desc) {
+    for (size_t index = 0; index < manifest.outputs.size(); ++index) {
+      if (IsDynamicBinding(manifest.outputs[index]) && aclmdlGetOutputSizeByIndex(model_desc, index) == 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static void *EnsureBuffer(std::vector<void *> &buffers, std::vector<size_t> &capacities, size_t index, size_t nbytes,
+                            const char *operation) {
+    if (buffers.size() <= index) {
+      buffers.resize(index + 1, nullptr);
+      capacities.resize(index + 1, 0);
+    }
+    if (capacities[index] < nbytes) {
+      if (buffers[index] != nullptr) {
+        aclrtFree(buffers[index]);
+      }
+      buffers[index] = nullptr;
+      capacities[index] = 0;
+      if (!CheckAcl(aclrtMallocAlign32(&buffers[index], nbytes, ACL_MEM_MALLOC_HUGE_FIRST), operation)) {
+        return nullptr;
+      }
+      capacities[index] = nbytes;
+    }
+    return buffers[index];
+  }
+
+  void ReleaseInvocation() {
+    invocation.reset();
+    for (void *buffer : data_input_buffers) {
+      if (buffer != nullptr) {
+        aclrtFree(buffer);
+      }
+    }
+    for (void *buffer : data_output_buffers) {
+      if (buffer != nullptr) {
+        aclrtFree(buffer);
+      }
+    }
+    data_input_buffers.clear();
+    data_input_capacity.clear();
+    data_output_buffers.clear();
+    data_output_capacity.clear();
+  }
+};
+
+// A reused invocation that failed before committing may hold half-updated
+// slots; drop it so the next execution rebuilds it from scratch.
+class ReusedInvocationGuard {
+ public:
+  ReusedInvocationGuard(AscendDelegateHandle *handle, bool reused) : handle_(handle), active_(reused) {}
+
+  ~ReusedInvocationGuard() {
+    if (active_ && handle_->invocation != nullptr) {
+      handle_->invocation.reset();
+    }
+  }
+
+  void Commit() {
+    active_ = false;
+  }
+
+ private:
+  AscendDelegateHandle *handle_;
+  bool active_;
 };
 
 class ExecutionPin {
@@ -802,6 +1075,16 @@ const char *ScalarTypeName(ScalarType type) {
     default:
       return nullptr;
   }
+}
+
+bool SetTensorDesc(InvocationBuffers *invocation, bool input, size_t index, aclDataType data_type, const Tensor &tensor,
+                   std::string *error) {
+  std::vector<int64_t> dimensions;
+  dimensions.reserve(tensor.sizes().size());
+  for (SizesType dimension : tensor.sizes()) {
+    dimensions.push_back(static_cast<int64_t>(dimension));
+  }
+  return invocation->SetTensorDesc(input, index, data_type, dimensions.data(), dimensions.size(), error);
 }
 
 aclDataType AclDataType(const std::string &type) {
@@ -992,99 +1275,6 @@ bool ValidateDescriptorIo(const AscendDelegateHandle &handle, std::string *error
   return valid;
 }
 
-class InvocationBuffers {
- public:
-  ~InvocationBuffers() {
-    for (aclDataBuffer *buffer : data_buffers_) {
-      if (buffer != nullptr) {
-        aclDestroyDataBuffer(buffer);
-      }
-    }
-    if (inputs_ != nullptr) {
-      aclmdlDestroyDataset(inputs_);
-    }
-    if (outputs_ != nullptr) {
-      aclmdlDestroyDataset(outputs_);
-    }
-    for (aclTensorDesc *descriptor : tensor_descriptors_) {
-      if (descriptor != nullptr) {
-        aclDestroyTensorDesc(descriptor);
-      }
-    }
-    for (void *buffer : device_buffers_) {
-      if (buffer != nullptr) {
-        aclrtFree(buffer);
-      }
-    }
-  }
-
-  bool Initialize() {
-    inputs_ = aclmdlCreateDataset();
-    outputs_ = aclmdlCreateDataset();
-    return inputs_ != nullptr && outputs_ != nullptr;
-  }
-
-  bool Add(bool input, void *device_data, size_t size, std::string *error) {
-    aclDataBuffer *data_buffer = aclCreateDataBuffer(device_data, size);
-    if (data_buffer == nullptr) {
-      *error = "aclCreateDataBuffer failed";
-      return false;
-    }
-    data_buffers_.push_back(data_buffer);
-    const aclError status = aclmdlAddDatasetBuffer(input ? inputs_ : outputs_, data_buffer);
-    if (status != ACL_SUCCESS) {
-      *error = "aclmdlAddDatasetBuffer failed";
-      return false;
-    }
-    return true;
-  }
-
-  bool SetTensorDesc(bool input, size_t index, aclDataType data_type, const Tensor &tensor, std::string *error) {
-    if (tensor.sizes().size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
-      *error = "tensor rank is too large for aclCreateTensorDesc";
-      return false;
-    }
-    std::vector<int64_t> dimensions;
-    dimensions.reserve(tensor.sizes().size());
-    for (SizesType dimension : tensor.sizes()) {
-      dimensions.push_back(static_cast<int64_t>(dimension));
-    }
-    aclTensorDesc *descriptor =
-        aclCreateTensorDesc(data_type, static_cast<int>(dimensions.size()), dimensions.data(), ACL_FORMAT_ND);
-    if (descriptor == nullptr) {
-      *error = "aclCreateTensorDesc failed";
-      return false;
-    }
-    const aclError status = aclmdlSetDatasetTensorDesc(input ? inputs_ : outputs_, descriptor, index);
-    if (status != ACL_SUCCESS) {
-      aclDestroyTensorDesc(descriptor);
-      *error = "aclmdlSetDatasetTensorDesc failed with ACL error " + std::to_string(status);
-      return false;
-    }
-    tensor_descriptors_.push_back(descriptor);
-    return true;
-  }
-
-  void TrackDeviceBuffer(void *buffer) {
-    device_buffers_.push_back(buffer);
-  }
-
-  aclmdlDataset *inputs() const {
-    return inputs_;
-  }
-
-  aclmdlDataset *outputs() const {
-    return outputs_;
-  }
-
- private:
-  aclmdlDataset *inputs_ = nullptr;
-  aclmdlDataset *outputs_ = nullptr;
-  std::vector<aclDataBuffer *> data_buffers_;
-  std::vector<aclTensorDesc *> tensor_descriptors_;
-  std::vector<void *> device_buffers_;
-};
-
 class AscendBackend final : public BackendInterface {
  public:
   bool is_available() const override {
@@ -1104,6 +1294,21 @@ class AscendBackend final : public BackendInterface {
     if (!ParseManifest(processed->data(), processed->size(), &manifest, &error)) {
       ET_LOG(Error, "Ascend manifest rejected: %s", error.c_str());
       return Error::DelegateInvalidCompatibility;
+    }
+    auto expected_decoding = context.get_runtime_spec<const char *>("decoding_config_sha256");
+    if (expected_decoding.ok()) {
+      try {
+        if (!expected_decoding.get() || !manifest.decoding ||
+            DecodingFingerprint(*manifest.decoding) != expected_decoding.get()) {
+          ET_LOG(Error, "Package decoding contract differs from embedded PTE manifest");
+          return Error::DelegateInvalidCompatibility;
+        }
+      } catch (const std::exception &exception) {
+        ET_LOG(Error, "Invalid requested decoding contract: %s", exception.what());
+        return Error::DelegateInvalidCompatibility;
+      }
+    } else if (expected_decoding.error() != Error::NotFound) {
+      return expected_decoding.error();
     }
     const char *method_name = context.get_method_name();
     size_t compile_delegate_index = 0;
@@ -1249,6 +1454,7 @@ class AscendBackend final : public BackendInterface {
       handle->model_loaded = false;
       return Error::InvalidProgram;
     }
+    handle->has_system_output = AscendDelegateHandle::HasSystemOutput(handle->manifest, handle->model_desc);
     return handle.release();
   }
 
@@ -1279,27 +1485,25 @@ class AscendBackend final : public BackendInterface {
       }
       return false;
     };
-    // ExecuTorch allocates one argument slot per manifest binding regardless of
-    // host visibility. Filtering by requires_evalue here would under-count a
-    // device_only state occupying the trailing slots, which is exactly where
-    // mutated module buffers land, and reject a valid invocation.
-    if (args.size() != ExpectedArgumentCount(handle->manifest)) {
+    if (!IsValidArgumentCount(handle->manifest, args.size())) {
       return Error::InvalidArgument;
     }
-    // 校验素有输入 输出tensor
+    const auto valid_argument = [&](const IoBinding &binding, size_t nbytes) {
+      if (!requires_evalue(binding)) return true;
+      const size_t index = binding.et_arg_index;
+      return index < args.size() && args[index] != nullptr && ValidateTensor(binding, *args[index], nbytes);
+    };
     for (const IoBinding &binding : handle->manifest.inputs) {
       const size_t index = &binding - handle->manifest.inputs.data();
       const size_t nbytes = aclmdlGetInputSizeByIndex(handle->model_desc, index);
-      if (requires_evalue(binding) &&
-          (binding.et_arg_index >= args.size() || !ValidateTensor(binding, *args[binding.et_arg_index], nbytes))) {
+      if (!valid_argument(binding, nbytes)) {
         return Error::InvalidArgument;
       }
     }
     for (const IoBinding &binding : handle->manifest.outputs) {
       const size_t index = &binding - handle->manifest.outputs.data();
       const size_t nbytes = aclmdlGetOutputSizeByIndex(handle->model_desc, index);
-      if (requires_evalue(binding) &&
-          (binding.et_arg_index >= args.size() || !ValidateTensor(binding, *args[binding.et_arg_index], nbytes))) {
+      if (!valid_argument(binding, nbytes)) {
         return Error::InvalidArgument;
       }
     }
@@ -1314,9 +1518,23 @@ class AscendBackend final : public BackendInterface {
         return Error::InvalidState;
       }
     }
-    // 创建acl 输入/输出容器invocation
-    InvocationBuffers invocation;
-    if (!invocation.Initialize()) {
+    // 创建acl 输入/输出容器invocation。拿到handle级互斥锁且模型不含系统分配的动态输出时复用
+    // handle内的dataset和device buffer，否则（并发执行或含系统分配输出）每次新建。
+    std::unique_lock<std::mutex> invocation_lock(handle->invocation_mutex, std::try_to_lock);
+    const bool reuse = invocation_lock.owns_lock() && !handle->has_system_output;
+    std::unique_ptr<InvocationBuffers> scratch;
+    InvocationBuffers *invocation = nullptr;
+    if (reuse) {
+      if (handle->invocation == nullptr) {
+        handle->invocation = std::make_unique<InvocationBuffers>();
+      }
+      invocation = handle->invocation.get();
+    } else {
+      scratch = std::make_unique<InvocationBuffers>();
+      invocation = scratch.get();
+    }
+    ReusedInvocationGuard invocation_guard(handle, reuse);
+    if (!invocation->Initialize()) {
       return Error::MemoryAllocationFailed;
     }
     for (size_t index = 0; index < handle->manifest.inputs.size(); ++index) {
@@ -1327,7 +1545,8 @@ class AscendBackend final : public BackendInterface {
           nbytes = state_execution->Nbytes(binding.et_arg_index);
         }
         void *state_input = state_execution->Input(binding.et_arg_index);
-        if (state_input == nullptr || !invocation.Add(true, state_input, nbytes, &error)) {
+        if (state_input == nullptr || !(reuse ? invocation->Update(true, index, state_input, nbytes, &error)
+                                              : invocation->Add(true, state_input, nbytes, &error))) {
           return Error::InvalidState;
         }
         continue;
@@ -1340,17 +1559,25 @@ class AscendBackend final : public BackendInterface {
         nbytes = model_input_size;
       }
       void *device_buffer = nullptr;
-      if (!CheckAcl(aclrtMallocAlign32(&device_buffer, nbytes, ACL_MEM_MALLOC_HUGE_FIRST),
-                    "aclrtMallocAlign32(input)")) {
+      if (reuse) {
+        device_buffer = AscendDelegateHandle::EnsureBuffer(handle->data_input_buffers, handle->data_input_capacity,
+                                                           index, nbytes, "aclrtMallocAlign32(input)");
+      } else {
+        CheckAcl(aclrtMallocAlign32(&device_buffer, nbytes, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMallocAlign32(input)");
+        if (device_buffer != nullptr) {
+          invocation->TrackDeviceBuffer(device_buffer);
+        }
+      }
+      if (device_buffer == nullptr) {
         return Error::MemoryAllocationFailed;
       }
-      invocation.TrackDeviceBuffer(device_buffer);
       if (!CheckAcl(
               aclrtMemcpy(device_buffer, data_nbytes, tensor.const_data_ptr(), data_nbytes, ACL_MEMCPY_HOST_TO_DEVICE),
               "aclrtMemcpy(input H2D)") ||
-          !invocation.Add(true, device_buffer, nbytes, &error) ||
+          !(reuse ? invocation->Update(true, index, device_buffer, nbytes, &error)
+                  : invocation->Add(true, device_buffer, nbytes, &error)) ||
           (IsDynamicBinding(binding) &&
-           !invocation.SetTensorDesc(true, index, AclDataType(binding.dtype), tensor, &error))) {
+           !SetTensorDesc(invocation, true, index, AclDataType(binding.dtype), tensor, &error))) {
         ET_LOG(Error, "Ascend dynamic input preparation failed: %s", error.c_str());
         return Error::Internal;
       }
@@ -1368,7 +1595,8 @@ class AscendBackend final : public BackendInterface {
           nbytes = state_execution->Nbytes(binding.et_arg_index);
         }
         void *state_output = state_execution->Output(binding.et_arg_index);
-        if (state_output == nullptr || !invocation.Add(false, state_output, nbytes, &error)) {
+        if (state_output == nullptr || !(reuse ? invocation->Update(false, index, state_output, nbytes, &error)
+                                               : invocation->Add(false, state_output, nbytes, &error))) {
           return Error::InvalidState;
         }
         output_buffers.push_back(state_output);
@@ -1380,7 +1608,7 @@ class AscendBackend final : public BackendInterface {
       const bool dynamic_output = IsDynamicBinding(binding);
       const size_t model_output_size = aclmdlGetOutputSizeByIndex(handle->model_desc, index);
       if (dynamic_output && model_output_size == 0) {
-        if (!invocation.Add(false, nullptr, 0, &error)) {
+        if (!invocation->Add(false, nullptr, 0, &error)) {
           return Error::Internal;
         }
         output_buffers.push_back(nullptr);
@@ -1391,19 +1619,27 @@ class AscendBackend final : public BackendInterface {
         nbytes = model_output_size;
       }
       void *device_buffer = nullptr;
-      if (!CheckAcl(aclrtMallocAlign32(&device_buffer, nbytes, ACL_MEM_MALLOC_HUGE_FIRST),
-                    "aclrtMallocAlign32(output)")) {
+      if (reuse) {
+        device_buffer = AscendDelegateHandle::EnsureBuffer(handle->data_output_buffers, handle->data_output_capacity,
+                                                           index, nbytes, "aclrtMallocAlign32(output)");
+      } else {
+        CheckAcl(aclrtMallocAlign32(&device_buffer, nbytes, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMallocAlign32(output)");
+        if (device_buffer != nullptr) {
+          invocation->TrackDeviceBuffer(device_buffer);
+        }
+      }
+      if (device_buffer == nullptr) {
         return Error::MemoryAllocationFailed;
       }
-      invocation.TrackDeviceBuffer(device_buffer);
       output_buffers.push_back(device_buffer);
       output_capacities.push_back(nbytes);
-      if (!invocation.Add(false, device_buffer, nbytes, &error)) {
+      if (!(reuse ? invocation->Update(false, index, device_buffer, nbytes, &error)
+                  : invocation->Add(false, device_buffer, nbytes, &error))) {
         return Error::Internal;
       }
     }
     // 执行OM
-    if (!CheckAcl(aclmdlExecute(handle->model_id, invocation.inputs(), invocation.outputs()), "aclmdlExecute")) {
+    if (!CheckAcl(aclmdlExecute(handle->model_id, invocation->inputs(), invocation->outputs()), "aclmdlExecute")) {
       return Error::Internal;
     }
     // 回传输出到host
@@ -1416,7 +1652,7 @@ class AscendBackend final : public BackendInterface {
       size_t nbytes = tensor.nbytes();
       aclTensorDesc *output_descriptor = nullptr;
       if (IsDynamicBinding(binding)) {
-        output_descriptor = aclmdlGetDatasetTensorDesc(invocation.outputs(), index);
+        output_descriptor = aclmdlGetDatasetTensorDesc(invocation->outputs(), index);
         if (output_descriptor == nullptr) {
           ET_LOG(Error, "Ascend dynamic output descriptor is null");
           return Error::Internal;
@@ -1456,7 +1692,7 @@ class AscendBackend final : public BackendInterface {
         }
         nbytes = aclGetTensorDescSize(output_descriptor);
         if (output_buffers[index] == nullptr) {
-          aclDataBuffer *output_data_buffer = aclmdlGetDatasetBuffer(invocation.outputs(), index);
+          aclDataBuffer *output_data_buffer = aclmdlGetDatasetBuffer(invocation->outputs(), index);
           void *system_output = output_data_buffer == nullptr ? nullptr : aclGetDataBufferAddr(output_data_buffer);
           if (system_output == nullptr) {
             ET_LOG(Error, "Ascend dynamic output buffer is null");
@@ -1464,7 +1700,7 @@ class AscendBackend final : public BackendInterface {
           }
           output_buffers[index] = system_output;
           output_capacities[index] = nbytes;
-          invocation.TrackDeviceBuffer(system_output);
+          invocation->TrackDeviceBuffer(system_output);
         }
       }
       if (nbytes == 0 || nbytes != tensor.nbytes() || nbytes > output_capacities[index]) {
@@ -1483,6 +1719,7 @@ class AscendBackend final : public BackendInterface {
     if (state_execution) {
       state_execution->Commit();
     }
+    invocation_guard.Commit();
     return Error::Ok;
   }
 
@@ -1497,6 +1734,7 @@ class AscendBackend final : public BackendInterface {
       handle->no_executions.wait(lock, [&]() { return handle->in_flight == 0; });
     }
     aclrtSetDevice(handle->device_id);
+    handle->ReleaseInvocation();
     if (handle->model_desc != nullptr) {
       aclmdlDestroyDesc(handle->model_desc);
       handle->model_desc = nullptr;
@@ -1536,6 +1774,41 @@ StateStatus ReleaseStateNamespace(int device_id, const char *state_namespace) {
     return StateStatus::kInvalidArgument;
   }
   return DeviceStateCache::Instance().Release(device_id, state_namespace);
+}
+
+StateStatus EnsureDeviceState(int device_id, const char *state_namespace, const char *state_id,
+                              const StateTensorLayout &layout) {
+  if (!state_namespace || !state_id || !layout.dtype || !layout.shape || layout.rank == 0)
+    return StateStatus::kInvalidArgument;
+  StateBinding binding;
+  binding.state_id = state_id;
+  binding.dtype = layout.dtype;
+  binding.shape.assign(layout.shape, layout.shape + layout.rank);
+  binding.reset_policy = "never";
+  binding.host_visibility = "device_only";
+  return DeviceStateCache::Instance().Ensure(device_id, state_namespace, binding);
+}
+
+StateStatus CreateStateNamespace(int device_id, const char *state_namespace) {
+  if (!state_namespace) return StateStatus::kInvalidArgument;
+  return DeviceStateCache::Instance().Create(device_id, state_namespace);
+}
+
+StateStatus GetStateEpoch(int device_id, const char *state_namespace, uint64_t *epoch) {
+  if (!state_namespace) return StateStatus::kInvalidArgument;
+  return DeviceStateCache::Instance().Epoch(device_id, state_namespace, epoch);
+}
+
+StateStatus CommitStateSlices(int device_id, const char *state_namespace, uint64_t expected_epoch,
+                              const StateSliceCopy *copies, size_t count) {
+  if (!state_namespace) return StateStatus::kInvalidArgument;
+  try {
+    return DeviceStateCache::Instance().CommitSlices(device_id, state_namespace, expected_epoch, copies, count);
+  } catch (const std::bad_alloc &) {
+    return StateStatus::kResourceError;
+  } catch (const std::length_error &) {
+    return StateStatus::kInvalidArgument;
+  }
 }
 
 }  // namespace executorch_npu

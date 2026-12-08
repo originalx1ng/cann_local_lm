@@ -29,9 +29,15 @@ def main() -> None:
         default=os.environ.get("EXECUTORCH_NPU_HOST_ONLY", "0") == "1",
         help="compile PTE without binding a physical NPU",
     )
+    from examples.common.dflash_cli import add_provider, compile_dflash
+
+    add_provider(parser)
     args = parser.parse_args()
     if args.host_only:
         os.environ["EXECUTORCH_NPU_HOST_ONLY"] = "1"
+
+    if compile_dflash(args):
+        return
 
     from examples.common.export import compile_pte
     from examples.gemma4.model import modeling  # noqa: F401
@@ -47,7 +53,7 @@ def main() -> None:
         precision_mode = None
     else:
         root = args.pt2_dir or Path(
-            os.environ.get("OUT_ROOT", "/mnt/workspace/scratch_gemma4_pd")
+            os.environ.get("OUT_ROOT", "/tmp/gemma4_executorch_npu")
         )
         methods = {"prefill": root / "prefill.pt2", "decode": root / "decode.pt2"}
         output_dir = args.output_dir or root / "pte"

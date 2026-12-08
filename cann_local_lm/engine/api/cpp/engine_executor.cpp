@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 #include "api/cpp/engine_executor.h"
 
 #include "pipeline/pipeline_executor.h"
@@ -19,46 +27,53 @@ public:
 
     Status CreateContext(Context* out)
     {
-        if (!pipeline_)
+        if (!pipeline_) {
             return Status::FAILURE;
+        }
         return pipeline_->CreateContext(out);
     }
     Status DestroyContext(ContextId cid)
     {
-        if (!pipeline_)
+        if (!pipeline_) {
             return Status::SUCCESS;
+        }
         return pipeline_->DestroyContext(cid);
     }
     Status SetContext(ContextId cid)
     {
-        if (!pipeline_)
+        if (!pipeline_) {
             return Status::SUCCESS;
+        }
         return pipeline_->SetContext(cid);
     }
     Status ConfigureContext(ContextId cid, const ContextOptions& opts)
     {
-        if (!pipeline_)
+        if (!pipeline_) {
             return Status::FAILURE;
+        }
         return pipeline_->ConfigureContext(cid, opts);
     }
     Status CancelContext(ContextId cid)
     {
-        if (!pipeline_)
+        if (!pipeline_) {
             return Status::FAILURE;
+        }
         return pipeline_->CancelContext(cid);
     }
 
     Status Generate(const Prompt& p, const SamplingParams& s, const RequestOptions& ro, Result* out)
     {
-        if (!pipeline_)
+        if (!pipeline_) {
             return Status::FAILURE;
+        }
         return pipeline_->Generate(p, s, ro, out);
     }
     Status GenerateAsync(const Prompt& p, const SamplingParams& s, const RequestOptions& ro, RequestHandle* out,
                          StreamCallback cb)
     {
-        if (!pipeline_)
+        if (!pipeline_) {
             return Status::FAILURE;
+        }
         return pipeline_->GenerateAsync(p, s, ro, out, cb);
     }
 

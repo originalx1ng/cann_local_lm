@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 #pragma once
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -210,6 +218,10 @@ public:
     bool IdentityLoaded() const;
 
 private:
+    Status FillMainTable(ITensorBuffer& slot, ITensorBuffer* scale, const TokenId* ids, size_t count);
+    Status FillIdentityTable(ITensorBuffer& slot, ITensorBuffer* scale, const TokenId* ids, size_t count);
+    void LogMainInput(ITensorBuffer& slot, ITensorBuffer* scale, const TokenId* ids, size_t count) const;
+    void LogIdentityInput(ITensorBuffer& slot, ITensorBuffer* scale, const TokenId* ids, size_t count) const;
     /// FillInputs 内部 helper（§5.3）：identity 未启用 → SUCCESS（零行为变化）；
     /// 启用则查两工位按 token 落位（scale PerToken）。仅 Embedding 路径分派时
     /// 执行（TokenId 部署形态不查表，identity 由图内自理）；错误原样上抛

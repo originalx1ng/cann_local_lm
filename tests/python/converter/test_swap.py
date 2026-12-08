@@ -1,3 +1,11 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
 """swap.py 单元测试 — 纯逻辑函数 (group_size 推断 / parent 解析 / dopt 产物解析).
 
 补充 tests/dopt_lm/test_strategy_generation.py 未覆盖部分:
@@ -241,6 +249,24 @@ def test_load_dopt_state_dict_dir_resolves_model_safetensors(tmp_path):
     loaded = load_dopt_state_dict(tmp_path)
     assert "a.weight" in loaded
     assert loaded["a.weight"].shape == (2, 2)
+
+
+def test_load_dopt_state_dict_dir_falls_back_to_unique_pth(tmp_path):
+    state = {"selected.weight": torch.tensor([1.0])}
+    torch.save(state, tmp_path / "weights.pth")
+
+    loaded = load_dopt_state_dict(tmp_path)
+
+    assert set(loaded) == set(state)
+    assert torch.equal(loaded["selected.weight"], state["selected.weight"])
+
+
+def test_load_dopt_state_dict_dir_rejects_multiple_pth_files(tmp_path):
+    torch.save({"a.weight": torch.tensor([1.0])}, tmp_path / "a.pth")
+    torch.save({"b.weight": torch.tensor([2.0])}, tmp_path / "b.pth")
+
+    with pytest.raises(ValueError, match=r"Multiple \.pth files.*a\.pth, b\.pth"):
+        load_dopt_state_dict(tmp_path)
 
 
 def test_load_dopt_state_dict_dir_missing_safetensors_raises(tmp_path):
@@ -516,6 +542,86 @@ def test_swap_from_dopt_end_to_end_stub(tmp_path):
     int8, scale = embed_quant["model.embed_tokens.weight"]
     assert int8.shape == (10, 8)
     assert scale.shape == (10,)
+
+
+# ── AWQ 折叠参数刷新 (norm 参数随产物带进导出模型) ──
+
+
+class _FoldedStub(nn.Module):
+    """AWQ 场景最小树: norm (折叠目标) + Linear (量化目标)."""
+
+    def __init__(self):
+        super().__init__()
+        self.input_layernorm = nn.LayerNorm(8)
+        self.q_proj = nn.Linear(8, 4, bias=False)
+
+
+def test_swap_from_dopt_refreshes_folded_norm_params(tmp_path):
+    from safetensors.torch import save_file
+
+    model = _FoldedStub()
+    lin_sd = _make_q_proj_sd()
+    # AWQ 折叠后的产物: norm.weight/bias ÷s, Linear 权重 ·s 后量化
+    folded_w = torch.randn(8) / 2.0
+    folded_b = torch.randn(8) / 2.0
+    sd = {k: v.clone() for k, v in lin_sd.items()}
+    sd["input_layernorm.weight"] = folded_w.clone()
+    sd["input_layernorm.bias"] = folded_b.clone()
+    sd["q_proj.weight"] = lin_sd["q_proj.weight"] * 2.0
+    save_file(sd, str(tmp_path / "model.safetensors"))
+
+    info, _ = swap_from_dopt(model, tmp_path)
+
+    assert isinstance(model.q_proj, QuantLinear)
+    torch.testing.assert_close(
+        model.input_layernorm.weight.data, folded_w, rtol=1e-5, atol=1e-6
+    )
+    torch.testing.assert_close(
+        model.input_layernorm.bias.data, folded_b, rtol=1e-5, atol=1e-6
+    )
+    assert info["n_refreshed_params"] == 2
+
+
+def test_swap_from_dopt_refresh_noop_when_norm_unchanged(tmp_path):
+    # GPTQ 产物: norm 参数与原模型一致 → 刷新数值 no-op
+    from safetensors.torch import save_file
+
+    model = _FoldedStub()
+    before_w = model.input_layernorm.weight.data.clone()
+    before_b = model.input_layernorm.bias.data.clone()
+    lin_sd = _make_q_proj_sd()
+    sd = {k: v.clone() for k, v in lin_sd.items()}
+    sd["input_layernorm.weight"] = before_w.clone()
+    sd["input_layernorm.bias"] = before_b.clone()
+    save_file(sd, str(tmp_path / "model.safetensors"))
+
+    info, _ = swap_from_dopt(model, tmp_path)
+
+    torch.testing.assert_close(
+        model.input_layernorm.weight.data, before_w, rtol=1e-5, atol=1e-6
+    )
+    torch.testing.assert_close(
+        model.input_layernorm.bias.data, before_b, rtol=1e-5, atol=1e-6
+    )
+    assert isinstance(model.q_proj, QuantLinear)
+    assert info["n_refreshed_params"] == 2
+
+
+def test_swap_from_dopt_no_norm_keys_skips_refresh(tmp_path):
+    # 旧式产物只有 weight+s (无 norm 键) → 不刷新也不报错
+    from safetensors.torch import save_file
+
+    model = _FoldedStub()
+    before_w = model.input_layernorm.weight.data.clone()
+    save_file(_make_q_proj_sd(), str(tmp_path / "model.safetensors"))
+
+    info, _ = swap_from_dopt(model, tmp_path)
+
+    torch.testing.assert_close(
+        model.input_layernorm.weight.data, before_w, rtol=1e-5, atol=1e-6
+    )
+    assert info["n_refreshed_params"] == 0
+    assert isinstance(model.q_proj, QuantLinear)
 
 
 # ── W8A8 routing (bit width + target SoC, no CLI switch) ──

@@ -1,7 +1,16 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 #pragma once
 
 #include "core/context.h"
 #include "core/component/model_executor/model_executor.h"
+#include "core/component/sampler/sampler.h"
 #include "pipeline/preprocessor.h"
 #include "core/tensor_manager.h" // ITensorBuffer（v0.12：替代 core/tensor.h）
 #include "api/cpp/request_handle.h"
@@ -32,7 +41,8 @@ struct RequestId {
 struct RequestImpl {
     std::atomic<RequestStatus> status{RequestStatus::Queued};
     std::atomic<bool> canceled{false};
-    SamplingParams sampling_params; // 纯采样旋钮（sample 模块消费）
+    SamplingParams sampling_params;       // 纯采样旋钮（sample 模块消费）
+    Sampler::RandomState sampling_random; // Used only by the pipeline worker.
     ContextId context_id;
     StreamCallback callback; // 可空 = 非流式
 
@@ -185,6 +195,17 @@ private:
         std::int64_t first_chunk_start_us = 0;
     };
 
+    Status PreparePrefillTask(PrefillTask& task, StepOutput* out);
+    Status FillPrefillInputs(const std::vector<TokenId>& chunk);
+    void AdvancePrefill(PrefillTask& task, StepOutput* out);
+    void FailPrefillTask(const PrefillTask& task, StepOutput* out);
+    Status StepPrefill(StepOutput* out);
+    void CollectDecodeBatch(std::vector<TokenId>& batch_ids, std::vector<std::shared_ptr<RequestImpl>>& active_reqs,
+                            std::vector<SlotId>& slots);
+    void FillDecodeInputs(const std::vector<TokenId>& batch_ids, const KvCachePool* pool);
+    void FailDecodeBatch(KvCachePool* pool, bool rollback);
+    Status StepDecode(StepOutput* out);
+
     struct DecodeSlot {
         RequestId id{};
         std::shared_ptr<RequestImpl> req;
@@ -208,6 +229,7 @@ private:
 
     /// 内部：清理终态/canceled slot，补位 pending_decode → 空位
     void ReclaimAndFill_();
+    void FillDecodeSlots();
     /// 内部：R10 终态回退（req 携带闭包；幂等——Completed 场景 pipeline
     /// 注入 no-op，未注入（历史遗留直接构造 RequestImpl 的 UT）安全跳过）
     static void RollbackCache_(const std::shared_ptr<RequestImpl>& req);

@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 // 采样器单元测试。关联 docs/ut/SPEC.md §4.5 / docs/ut/DESIGN.md §9。
 // 算法 Real Era：sampler.cpp 算法层 6 步流水线（参考原型已删，本文为唯一行为锚），双层覆盖：
 //   - 引擎接入层（ITensorBuffer + slot + SamplingParams）：贪心路径确定性断言；
@@ -510,6 +518,44 @@ TEST(SamplerTest, SampleWithSeedReproducesAcrossCalls_TC215)
         ASSERT_EQ(sampler.Sample(logits_buf, 0, params, /*generated_ids=*/{}, &again).code, Status::SUCCESS);
         EXPECT_EQ(again, first) << "seed 复现断裂于第 " << i << " 次调用";
     }
+}
+
+TEST(SamplerTest, RequestRandomStateAdvancesAndReproducesAcrossRequests)
+{
+    Sampler sampler;
+    SamplingParams params;
+    params.temperature = 0.8f;
+    params.seed = 99;
+    FixedTensorBuffer logits({0.0f, 0.0f});
+    Sampler::RandomState firstRequest;
+    Sampler::RandomState secondRequest;
+    std::mt19937_64 expected(params.seed);
+    std::uniform_real_distribution<float> draw(0.0f, 1.0f);
+    for (int i = 0; i < 16; ++i) {
+        TokenId first = 0;
+        TokenId second = 0;
+        ASSERT_TRUE(sampler.Sample(logits, 0, params, {}, &first, firstRequest).ok());
+        ASSERT_TRUE(sampler.Sample(logits, 0, params, {}, &second, secondRequest).ok());
+        EXPECT_EQ(first, draw(expected) < 0.5f ? 0u : 1u);
+        EXPECT_EQ(second, first);
+    }
+}
+
+TEST(SamplerTest, RequestRandomStateIsLazyWithoutSeed)
+{
+    Sampler sampler;
+    SamplingParams params;
+    FixedTensorBuffer logits({0.0f, 0.0f});
+    Sampler::RandomState random;
+    TokenId token = 0;
+    ASSERT_TRUE(sampler.Sample(logits, 0, params, {}, &token, random).ok());
+    EXPECT_FALSE(random.has_value());
+    params.temperature = 0.8f;
+    ASSERT_TRUE(sampler.Sample(logits, 0, params, {}, &token, random).ok());
+    ASSERT_TRUE(random.has_value());
+    const auto previous = *random;
+    ASSERT_TRUE(sampler.Sample(logits, 0, params, {}, &token, random).ok());
+    EXPECT_NE(*random, previous);
 }
 
 // UT-TC-SAMPLER-217: C ABI 零初始化防御——rep=0.0 须视为关闭（H-1 回归锚点：

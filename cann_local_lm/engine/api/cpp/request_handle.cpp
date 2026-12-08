@@ -1,3 +1,11 @@
+// Copyright (c) 2026 Huawei Technologies Co., Ltd.
+// This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+// CANN Open Software License Agreement Version 2.0 (the "License").
+// Please refer to the License for details. You may not use this file except in compliance with the License.
+// THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+// INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+// See LICENSE in the root of the software repository for the full text of the License.
+
 #include "api/cpp/request_handle.h"
 
 #include "pipeline/scheduler.h"
@@ -15,15 +23,17 @@ RequestHandle::RequestHandle(std::shared_ptr<RequestImpl> impl) : impl_(std::mov
 
 RequestStatus RequestHandle::GetStatus() const noexcept
 {
-    if (!impl_)
+    if (!impl_) {
         return RequestStatus::Queued;
+    }
     return impl_->status.load(std::memory_order_acquire);
 }
 
 bool RequestHandle::IsDone() const noexcept
 {
-    if (!impl_)
+    if (!impl_) {
         return false;
+    }
     switch (impl_->status.load(std::memory_order_acquire)) {
         case RequestStatus::Completed:
         case RequestStatus::Canceled:
@@ -36,23 +46,26 @@ bool RequestHandle::IsDone() const noexcept
 
 Status RequestHandle::Cancel()
 {
-    if (!impl_)
+    if (!impl_) {
         return Status::SUCCESS;
+    }
     impl_->canceled.store(true, std::memory_order_release);
     return Status::SUCCESS;
 }
 
 Status RequestHandle::Wait(Result* out)
 {
-    if (!out)
+    if (!out) {
         return Status::INVALID_ARGUMENT;
-    if (!impl_)
+    }
+    if (!impl_) {
         return Status::INVALID_STATE;
+    }
 
     // 等待终态
     {
         std::unique_lock<std::mutex> lk(impl_->mtx);
-        impl_->cv.wait(lk, [&] {
+        impl_->cv.wait(lk, [this] {
             switch (impl_->status.load(std::memory_order_acquire)) {
                 case RequestStatus::Completed:
                 case RequestStatus::Canceled:
@@ -88,10 +101,12 @@ Status RequestHandle::Wait(Result* out)
 
 Status RequestHandle::TryGetResult(Result* out) const
 {
-    if (!out)
+    if (!out) {
         return Status::INVALID_ARGUMENT;
-    if (!impl_)
+    }
+    if (!impl_) {
         return Status::INVALID_STATE;
+    }
     switch (impl_->status.load(std::memory_order_acquire)) {
         case RequestStatus::Completed:
             out->token_ids = impl_->token_ids;

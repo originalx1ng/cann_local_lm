@@ -9,31 +9,28 @@
  */
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <map>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
-#include <graph/graph.h>
+#include <nlohmann/json.hpp>
 
-#include "common/logging/logging.h"
-#include "torch_delegate/td_types.h"
+namespace executorch_npu::speculative {
 
-namespace td {
-
-struct GeInputBinding {
-  std::vector<int64_t> source_user_indices;
+// The optional manifest decoding section is present only on DFlash packages.
+struct DecodingConfig {
+  size_t max_draft_tokens = 0;
+  size_t verify_width = 0;
+  size_t block_size = 0;
+  int64_t mask_token_id = 0;
+  std::map<std::string, std::string> methods;
+  nlohmann::json commit_rules;
+  nlohmann::json package;
+  std::vector<size_t> feature_layers;
+  nlohmann::json ToJson() const;
 };
 
-using InputBindingMap = std::vector<GeInputBinding>;
-
-class GeGraphOptimizer {
- public:
-  static Status Optimize(ge::Graph &graph, InputBindingMap &binding_map);
-
- private:
-  static Status SymPackMergePass(ge::Graph &graph, InputBindingMap &binding_map);
-  static Status RemoveDeadDataAndReorderPass(ge::Graph &graph, InputBindingMap &binding_map);
-};
-
-}  // namespace td
+DecodingConfig ParseDecoding(const nlohmann::json &value);
+}  // namespace executorch_npu::speculative

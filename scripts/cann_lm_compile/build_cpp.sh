@@ -1,4 +1,12 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
 set -euo pipefail
 #=============================================================================
 # build_cpp.sh — CANN-LM C++ 统一构建入口 (顶层 CMakeLists, 单 build 树)
@@ -69,7 +77,14 @@ while [[ $# -gt 0 ]]; do
         --no-backend)      BUILD_BACKEND_VAL="OFF"; shift;;
         --mirror-third-party=*) MIRROR_THIRD_PARTY_VAL="ON"; CANN_3RD_LIB_PATH="${1#*=}"; shift;;
         --mirror-third-party)   MIRROR_THIRD_PARTY_VAL="ON"; shift;;
-        --target)     TARGET="$2"; shift 2;;
+        --target)
+            if [[ $# -lt 2 || -z "$2" || "$2" == -* ]]; then
+                echo "Error: --target requires a non-empty target name" >&2
+                exit 1
+            fi
+            TARGET="$2"
+            shift 2
+            ;;
         -h|--help)    grep -E '^# ' "$0" | sed 's/^# //'; exit 0;;
         *) echo "unknown arg: $1 (see --help)" >&2; exit 1;;
     esac
