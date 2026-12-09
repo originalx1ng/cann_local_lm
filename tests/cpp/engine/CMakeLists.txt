@@ -19,6 +19,10 @@ if(NOT TARGET cann_lm_engine)
     message(FATAL_ERROR "cann_lm_engine target not found")
 endif()
 
+add_executable(ut_debug_gate test_debug_gate.cpp)
+target_link_libraries(ut_debug_gate PRIVATE cann_lm_engine)
+add_test(NAME DebugGate COMMAND ut_debug_gate)
+
 set(_ENGINE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../cann_local_lm/engine)
 
 # 三方库 (nlohmann_json / GTest): Find 模块 (cmake/third_party/modules → output/third_party)

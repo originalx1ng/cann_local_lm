@@ -1,3 +1,4 @@
+#include "../../../cann_local_lm/engine/utils/debug_config.h"
 #include <chrono>
 #include <filesystem>
 #include "../common/nnrt_runtime.h"
@@ -76,7 +77,7 @@ DeviceIO CreateIO(Session& session, size_t device, const Options& options) {
   return io;
 }
 
-std::vector<char> Execute(Session& session, DeviceIO& io, const Options& options, double& elapsed_ms) {
+std::vector<char> Execute(Session& session, DeviceIO& io, const Options& options CANN_LM_DEBUG_ONLY(, double& elapsed_ms)) {
   LOAD_API(OH_NNExecutor_RunSync);
   std::vector<char> outputs(io.bytes[0] * options.steps);
   std::memcpy(io.input_buffers[4], io.data[4].data(), kStateBytes);
@@ -87,10 +88,10 @@ std::vector<char> Execute(Session& session, DeviceIO& io, const Options& options
     int32_t length;
     std::memcpy(&length, io.input_buffers[5], sizeof(length));
     if (length < 0 || length > options.tokens) throw std::runtime_error("Invalid sequence length");
-    const auto start = std::chrono::steady_clock::now();
+    CANN_LM_DEBUG_ONLY(const auto start = std::chrono::steady_clock::now();)
     Check(OH_NNExecutor_RunSync(session.executor, io.inputs.data(), io.inputs.size(),
                                io.outputs.data(), io.outputs.size()), "RunSync");
-    elapsed_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    CANN_LM_DEBUG_ONLY(elapsed_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();)
     std::memcpy(outputs.data() + step * io.bytes[0], io.output, io.bytes[0]);
     if (step + 1 != options.steps) std::memcpy(io.input_buffers[4], io.state, kStateBytes);
   }
@@ -107,14 +108,14 @@ void Run(char** argv) {
   const auto device = Device();
   Initialize(session, model, device);
   auto io = CreateIO(session, device, options);
-  double elapsed_ms = 0;
-  const auto outputs = Execute(session, io, options, elapsed_ms);
+  CANN_LM_DEBUG_ONLY(double elapsed_ms = 0;)
+  const auto outputs = Execute(session, io, options CANN_LM_DEBUG_ONLY(, elapsed_ms));
   std::filesystem::create_directories(options.output);
   Write(options.output / "output.bin", outputs.data(), outputs.size());
   Write(options.output / "final_state.bin", io.state, kStateBytes);
-  std::cout << "GDN RunSync succeeded; T=" << options.tokens << " steps=" << options.steps
+  CANN_LM_DEBUG_ONLY(std::cout << "GDN RunSync succeeded; T=" << options.tokens << " steps=" << options.steps
             << " inputs=" << io.inputs.size() << " output_bytes=" << outputs.size()
-            << " state_bytes=" << kStateBytes << " total_ms=" << elapsed_ms << std::endl;
+            << " state_bytes=" << kStateBytes << " total_ms=" << elapsed_ms << std::endl;)
 }
 }  // namespace
 

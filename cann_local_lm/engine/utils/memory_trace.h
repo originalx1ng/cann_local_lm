@@ -1,6 +1,9 @@
 #ifndef CANN_LM_ENGINE_UTILS_MEMORY_TRACE_H
 #define CANN_LM_ENGINE_UTILS_MEMORY_TRACE_H
 
+#include "utils/debug_config.h"
+#if CANN_LM_DEBUG
+
 // Opt-in diagnostic ledger. Buffer sizes and mmap lengths are NOT resident bytes.
 // Uses the same clock/context as perf_trace; buffered until normal process exit.
 #include "utils/perf_trace.h"
@@ -102,4 +105,5 @@ struct MemoryScope {
     ~MemoryScope() { MemoryTrace::Get().Snapshot(end); }
 };
 } // namespace cann_local_lm::engine
+#endif // CANN_LM_DEBUG
 #endif

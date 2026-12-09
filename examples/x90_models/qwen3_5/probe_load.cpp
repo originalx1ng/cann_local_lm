@@ -1,3 +1,4 @@
+#include "../../../cann_local_lm/engine/utils/debug_config.h"
 // Distinguish an offline-model load failure from engine state/tensor binding.
 #include "../../x90_operators/common/nnrt_runtime.h"
 
@@ -28,24 +29,24 @@ int main(int argc, char** argv) {
       throw std::runtime_error("Expected buffer or cache");
     }
     if (!session.compilation) throw std::runtime_error("Construct compilation returned null");
-    std::cout << "Compilation created: " << model.size() << " bytes\n" << std::flush;
+    CANN_LM_DEBUG_ONLY(std::cout << "Compilation created: " << model.size() << " bytes\n" << std::flush;)
     Check(OH_NNCompilation_SetDevice(session.compilation, device), "Set device");
     Check(OH_NNCompilation_Build(session.compilation), "Build");
-    std::cout << "Build succeeded\n" << std::flush;
+    CANN_LM_DEBUG_ONLY(std::cout << "Build succeeded\n" << std::flush;)
     session.executor = OH_NNExecutor_Construct(session.compilation);
     if (!session.executor) throw std::runtime_error("Construct executor returned null");
     size_t inputs = 0, outputs = 0;
     Check(OH_NNExecutor_GetInputCount(session.executor, &inputs), "Input count");
     Check(OH_NNExecutor_GetOutputCount(session.executor, &outputs), "Output count");
-    std::cout << "Executor created: inputs=" << inputs << " outputs=" << outputs << std::endl;
+    CANN_LM_DEBUG_ONLY(std::cout << "Executor created: inputs=" << inputs << " outputs=" << outputs << std::endl;)
     if (argc == 4) {
       using InitWeights = OH_NN_ReturnCode (*)(OH_NNExecutor*, const char*);
       using DeinitWeights = OH_NN_ReturnCode (*)(OH_NNExecutor*);
       auto init = reinterpret_cast<InitWeights>(Symbol("HMS_HiAIExecutor_InitWeights"));
       auto deinit = reinterpret_cast<DeinitWeights>(Symbol("HMS_HiAIExecutor_DeinitWeights"));
-      std::cout << "Initializing weights: " << argv[3] << std::endl;
+      CANN_LM_DEBUG_ONLY(std::cout << "Initializing weights: " << argv[3] << std::endl;)
       Check(init(session.executor, argv[3]), "InitWeights");
-      std::cout << "Weights initialized" << std::endl;
+      CANN_LM_DEBUG_ONLY(std::cout << "Weights initialized" << std::endl;)
       Check(deinit(session.executor), "DeinitWeights");
     }
   } catch (const std::exception& error) {

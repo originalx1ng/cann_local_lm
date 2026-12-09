@@ -1,5 +1,17 @@
 # 从新代码仓运行 Qwen3.5 / X90
 
+## 当前工作站的一键性能测试
+
+设备连接并解锁、HiShell 可用，且已有部署好的 Qwen3.5 模型时，直接在 PowerShell 执行：
+
+```powershell
+& 'A:\code\MoE建模\cann_local_lm\examples\x90_models\qwen3_5\run_profile.ps1'
+```
+
+自动编译、签名、上传和运行，明确输出引擎编译耗时、TTFT、输入提交到请求完成的 E2E 耗时以及生成文本。默认一个短请求、最多 24 token；`-EnableDebug` 打开编译宏与 trace/内存采样，`-Suite dialogue` 跑历史 16 请求矩阵，`-CleanBuild` 测全量引擎构建。完整参数、计时定义和验证结果见 [2026-12-09 使用说明](../../../docs/update_summary/2026-12-09-branch-audit-and-debug-switch.md)。
+
+以下运行包和转换步骤保留其历史版本背景；新的源码启动脚本默认关闭 debug，`run_short.sh --debug` 等需要使用 `CANN_LM_DEBUG=ON` 重新构建的引擎库。
+
 适用基线：Qwen3.5-0.8B 文本模型，FP16，batch=1，prefill=64，decode=1，KV=2048。2026-12-01 已验证三类提示词各生成 16 个 token；仍保留一次未定位的 logits 停滞问题，不能视为稳定性验收通过。
 
 ## 先确认拿到的是完整版本

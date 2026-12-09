@@ -1,3 +1,4 @@
+#include "../../../cann_local_lm/engine/utils/debug_config.h"
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -45,7 +46,7 @@ int main(int argc, char** argv) {
     }
   }
   ge::aclgrphBuildFinalize();
-  std::cout << "X90Add graph compilation status=" << status << std::endl;
+  CANN_LM_DEBUG_ONLY(std::cout << "X90Add graph compilation status=" << status << std::endl;)
   // CANN mobile graph objects can outlive libraries destroyed during finalize.
   std::quick_exit(status == ge::GRAPH_SUCCESS ? 0 : 1);
 }

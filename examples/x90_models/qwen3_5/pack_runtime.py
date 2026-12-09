@@ -13,7 +13,7 @@ def main():
     args = parser.parse_args()
     if Path(args.name).name != args.name or args.name in (".", ".."):
         raise ValueError("--name must be a directory basename")
-    files = ["bbit", "libcann_lm_engine.so", "libc++_shared.so", "tokenizer.json",
+    files = ["bbit", "libcann_lm_engine.so", "libc++_shared.so", "tokenizer.json", "run_with_debug.sh",
              "runtime_model.json", "host_weights_0.bin", "host_weights_info.json", "cases.json"]
     cases = json.loads((args.runtime / "cases.json").read_text(encoding="utf-8"))
     for case in cases:

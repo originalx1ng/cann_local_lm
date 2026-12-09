@@ -1,3 +1,4 @@
+#include "../../../cann_local_lm/engine/utils/debug_config.h"
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -59,7 +60,8 @@ int main(int argc, char** argv) {
     }
   }
   ge::aclgrphBuildFinalize();
-  std::cout << "GDN T=" << tokens << " scale=" << scale << " g=" << has_g
-            << " graph compilation status=" << status << std::endl;
+  CANN_LM_DEBUG_ONLY(std::cout << "GDN T=" << tokens << " scale=" << scale << " g=" << has_g
+            << " graph compilation status=" << status << std::endl;)
+  if (status != ge::GRAPH_SUCCESS) std::cerr << "GDN graph compilation status=" << status << std::endl;
   std::quick_exit(status == ge::GRAPH_SUCCESS ? 0 : 1);
 }

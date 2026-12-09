@@ -1,6 +1,9 @@
 #ifndef CANN_LM_ENGINE_UTILS_PERF_TRACE_H
 #define CANN_LM_ENGINE_UTILS_PERF_TRACE_H
 
+#include "utils/debug_config.h"
+#if CANN_LM_DEBUG
+
 // Opt in before process start: CANN_LM_PERF_TRACE=/absolute/path/events.csv.
 // Buffered in memory, written on normal process exit after workers are joined.
 // Names/phases must be string literals. Durations are inclusive, monotonic us;
@@ -90,4 +93,5 @@ public:
     PerfSpan& operator=(const PerfSpan&) = delete;
 };
 } // namespace cann_local_lm::engine
+#endif // CANN_LM_DEBUG
 #endif

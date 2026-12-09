@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+CANN_LM_DEBUG=${CANN_LM_DEBUG:-0}
+case "$CANN_LM_DEBUG" in 0|1) ;; *) echo "CANN_LM_DEBUG must be 0 or 1" >&2; exit 2 ;; esac
 if [[ $# != 2 ]]; then
     echo "Usage: build_simple_ops.sh CANN_TOOLKIT_PATH NEW_OUTPUT_DIR" >&2
     exit 2
@@ -35,7 +37,7 @@ test -f "$GE_FUSION_SWITCH_FILE"
 vendor="$output/opp/build_out/packages/vendors/cann_local_lm_x90_simple"
 export ASCEND_CUSTOM_OPP_PATH="$vendor${ASCEND_CUSTOM_OPP_PATH:+:$ASCEND_CUSTOM_OPP_PATH}"
 "$python_bin" "$repo/examples/x90_operators/common/simple_ops_data.py" export --data "$output/package"
-g++ -std=c++17 -Wall -Wextra -Werror "$repo/examples/x90_operators/common/compile_graph.cpp" \
+g++ -DCANN_LM_DEBUG="$CANN_LM_DEBUG" -std=c++17 -Wall -Wextra -Werror "$repo/examples/x90_operators/common/compile_graph.cpp" \
     -I "$toolkit/include" -I "$toolkit/include/external" -I "$vendor/op_proto/inc" \
     -L "$toolkit/lib64" -Wl,-rpath,"$toolkit/lib64" \
     -lge_compiler -lgraph -lgraph_base -lregister -o "$output/compile_graph"

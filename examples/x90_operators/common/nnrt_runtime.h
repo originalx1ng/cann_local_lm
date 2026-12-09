@@ -1,3 +1,4 @@
+#include "../../../cann_local_lm/engine/utils/debug_config.h"
 #pragma once
 #include <cstring>
 #include <dlfcn.h>
@@ -46,19 +47,19 @@ inline std::vector<char> Read(const char* path) {
 
 inline size_t Device() {
   LOAD_API(OH_NNDevice_GetAllDevicesID);
-  LOAD_API(OH_NNDevice_GetName);
+  CANN_LM_DEBUG_ONLY(LOAD_API(OH_NNDevice_GetName);)
   LOAD_API(OH_NNDevice_GetType);
   const size_t* ids = nullptr;
   uint32_t count = 0;
   Check(OH_NNDevice_GetAllDevicesID(&ids, &count), "List devices");
-  std::cout << "NNRT devices=" << count << std::endl;
+  CANN_LM_DEBUG_ONLY(std::cout << "NNRT devices=" << count << std::endl;)
   for (uint32_t i = 0; i < count; ++i) {
-    const char* name = nullptr;
-    Check(OH_NNDevice_GetName(ids[i], &name), "Device name");
+    CANN_LM_DEBUG_ONLY(const char* name = nullptr;)
+    CANN_LM_DEBUG_ONLY(Check(OH_NNDevice_GetName(ids[i], &name), "Device name");)
     OH_NN_DeviceType type = OH_NN_CPU;
     Check(OH_NNDevice_GetType(ids[i], &type), "Device type");
-    std::cout << "NNRT device id=" << ids[i] << " name=" << (name ? name : "")
-              << " type=" << type << std::endl;
+    CANN_LM_DEBUG_ONLY(std::cout << "NNRT device id=" << ids[i] << " name=" << (name ? name : "")
+              << " type=" << type << std::endl;)
     if (type == OH_NN_ACCELERATOR) return ids[i];
   }
   throw std::runtime_error("No NNRT accelerator available; CPU fallback is disabled");

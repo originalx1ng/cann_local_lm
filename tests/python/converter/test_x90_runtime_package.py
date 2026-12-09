@@ -13,7 +13,7 @@ def package_fixture(tmp_path):
     root.mkdir()
     for name in ("bbit", "libcann_lm_engine.so", "libc++_shared.so", "tokenizer.json",
                  "runtime_model.json", "host_weights_0.bin", "host_weights_info.json",
-                 "testcase_short.json", "run_short.sh"):
+                 "testcase_short.json", "run_short.sh", "run_with_debug.sh"):
         (root / name).write_bytes(name.encode())
     (root / "cases.json").write_text(json.dumps({"short": {}}))
     for phase in ("prefill", "decode"):
@@ -44,6 +44,7 @@ def test_includes_mobile_weights_and_executable_modes(tmp_path, monkeypatch):
                 assert packed.extractfile(f"Model/{phase}/weight/{name}").read() == name.encode()
         assert packed.getmember("Model/bbit").mode == 0o755
         assert packed.getmember("Model/run_short.sh").mode == 0o755
+        assert packed.getmember("Model/run_with_debug.sh").mode == 0o755
 
 
 @pytest.mark.parametrize("missing", ["weight_0.weight", "SubGraph_test.weight"])

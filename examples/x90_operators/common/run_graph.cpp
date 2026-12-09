@@ -1,3 +1,4 @@
+#include "../../../cann_local_lm/engine/utils/debug_config.h"
 #include <chrono>
 #include <filesystem>
 #include "nnrt_runtime.h"
@@ -50,9 +51,9 @@ void Run(int argc, char** argv) {
   }
   const size_t output_bytes = std::stoull(argv[argc - 1]);
   std::vector<NN_Tensor*> outputs{Tensor(session, device, 0, true, output_bytes, type)};
-  const auto start = std::chrono::steady_clock::now();
+  CANN_LM_DEBUG_ONLY(const auto start = std::chrono::steady_clock::now();)
   Check(OH_NNExecutor_RunSync(session.executor, inputs.data(), inputs.size(), outputs.data(), 1), "RunSync");
-  const double elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+  CANN_LM_DEBUG_ONLY(const double elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();)
   const auto* buffer = static_cast<const char*>(OH_NNTensor_GetDataBuffer(outputs[0]));
   if (!buffer) throw std::runtime_error("Null output buffer");
   std::filesystem::create_directories(output);
@@ -60,8 +61,8 @@ void Run(int argc, char** argv) {
   stream.write(buffer, output_bytes);
   stream.close();
   if (!stream) throw std::runtime_error("Output write failed");
-  std::cout << "RunSync succeeded; inputs=" << input_count << " output_bytes=" << output_bytes
-            << " elapsed_ms=" << elapsed << std::endl;
+  CANN_LM_DEBUG_ONLY(std::cout << "RunSync succeeded; inputs=" << input_count << " output_bytes=" << output_bytes
+            << " elapsed_ms=" << elapsed << std::endl;)
 }
 }  // namespace
 

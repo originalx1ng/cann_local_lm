@@ -2,7 +2,8 @@ param(
     [Parameter(Mandatory=$true)][string]$SdkNative,
     [Parameter(Mandatory=$true)][string]$OutputDirectory,
     [string]$Java,
-    [string]$SignerJar
+    [string]$SignerJar,
+    [switch]$EnableDebug
 )
 $ErrorActionPreference = 'Stop'
 if ([bool]$Java -ne [bool]$SignerJar) { throw 'Supply both Java and SignerJar, or neither.' }
@@ -12,7 +13,7 @@ New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $out = (Resolve-Path -LiteralPath $OutputDirectory).Path
 $binary = Join-Path $out 'run_add'
 & "$sdk/llvm/bin/clang++.exe" --target=aarch64-linux-ohos "--sysroot=$sdk/sysroot" `
-    -std=c++17 -O2 -Wall -Wextra -Werror -fPIE -pie -static-libstdc++ `
+    "-DCANN_LM_DEBUG=$([int]$EnableDebug.IsPresent)" -std=c++17 -O2 -Wall -Wextra -Werror -fPIE -pie -static-libstdc++ `
     "-I$repo/cann_local_lm/engine/external_cann" "$PSScriptRoot/run_add.cpp" -ldl -o $binary
 if ($LASTEXITCODE) { throw 'Add runner compilation failed' }
 if ($SignerJar) {

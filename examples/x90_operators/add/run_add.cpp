@@ -1,3 +1,4 @@
+#include "../../../cann_local_lm/engine/utils/debug_config.h"
 #include "../common/nnrt_runtime.h"
 
 namespace {
@@ -41,7 +42,7 @@ void Run(char** argv) {
   stream.write(buffer, 32768);
   stream.close();
   if (!stream) throw std::runtime_error("Cannot write output");
-  std::cout << "X90Add RunSync succeeded; output bytes=32768\n";
+  CANN_LM_DEBUG_ONLY(std::cout << "X90Add RunSync succeeded; output bytes=32768\n";)
 }
 }  // namespace
 

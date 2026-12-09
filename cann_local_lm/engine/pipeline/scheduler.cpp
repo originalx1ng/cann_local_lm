@@ -285,9 +285,9 @@ void Scheduler::FailPrefillTask(const PrefillTask& task, StepOutput* out)
 Status Scheduler::StepPrefill(StepOutput* out)
 {
     auto& task = prefill_queue_.front();
-    PerfContext perf_context("prefill", task.req->context_id.value, task.next_chunk);
-    PerfSpan step_perf("scheduler.step",
-                       task.next_chunk < task.chunks.size() ? task.chunks[task.next_chunk].size() : 0);
+    CANN_LM_DEBUG_ONLY(PerfContext perf_context("prefill", task.req->context_id.value, task.next_chunk);)
+    CANN_LM_DEBUG_ONLY(PerfSpan step_perf("scheduler.step",
+                       task.next_chunk < task.chunks.size() ? task.chunks[task.next_chunk].size() : 0);)
     if (const auto status = PreparePrefillTask(task, out); !status.ok()) {
         return status;
     }
@@ -423,9 +423,9 @@ Status Scheduler::StepDecode(StepOutput* out)
     opts.chunk_len = 1;
     opts.slots = slots;
     opts.dump = false;
-    PerfContext perf_context("decode", active_reqs.front()->context_id.value,
-                             active_reqs.front()->token_ids.size());
-    PerfSpan step_perf("scheduler.step", active_reqs.size());
+    CANN_LM_DEBUG_ONLY(PerfContext perf_context("decode", active_reqs.front()->context_id.value,
+                             active_reqs.front()->token_ids.size());)
+    CANN_LM_DEBUG_ONLY(PerfSpan step_perf("scheduler.step", active_reqs.size());)
     const std::int64_t decode_step_start = NowUs();
 
     FillDecodeInputs(batch_ids, pool.get());

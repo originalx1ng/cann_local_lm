@@ -70,7 +70,7 @@ std::size_t LinearStatePool::TensorCount() const noexcept
 
 Status LinearStatePool::EnsureStateTensor(int layer, StateKind kind, const TensorDesc& desc)
 {
-    PerfSpan perf("linear_state.ensure_tensor");
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("linear_state.ensure_tensor");)
     std::lock_guard<std::mutex> lk(mtx_);
     const int group = GroupIndex(layer);
     if (group < 0) {
@@ -139,7 +139,7 @@ Status LinearStatePool::CreateStateTensor(int layer, StateKind kind, const Tenso
 
 Status LinearStatePool::ResetLane(SlotId slot)
 {
-    PerfSpan perf("linear_state.reset_lane");
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("linear_state.reset_lane");)
     std::lock_guard<std::mutex> lk(mtx_);
     for (std::size_t group = 0; group < tensors_.size(); ++group) {
         for (auto& t : {tensors_[group].first, tensors_[group].second}) {

@@ -6,22 +6,22 @@ into --runtime. Signed bbit and engine libraries are supplied separately.
 import argparse
 import json
 import shlex
+import shutil
 from pathlib import Path
-
-from transformers import AutoTokenizer
-
 
 def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def main():
+    from transformers import AutoTokenizer
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hf", type=Path, required=True)
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--device-root", required=True)
     args = parser.parse_args()
     root = args.runtime
+    shutil.copyfile(Path(__file__).with_name("run_with_debug.sh"), root / "run_with_debug.sh")
     device = args.device_root.rstrip("/")
     tokenizer = AutoTokenizer.from_pretrained(args.hf, local_files_only=True)
     meta = json.loads((root / "model.json").read_text(encoding="utf-8"))
@@ -83,12 +83,11 @@ def main():
         }
         write_json(root / f"testcase_{name}.json", testcase)
         script = (f"#!/bin/sh\ncd {shlex.quote(device)} || exit 1\n"
-                  f"mkdir -p dumps_{name}\n"
-                  "export LD_LIBRARY_PATH=.:${LD_LIBRARY_PATH}\n"
-                  "export CANN_LM_DEBUG_DUMP_TENSORS=1\n"
-                  f"export CANN_LM_DEBUG_DUMP_DIR={shlex.quote(device + '/dumps_' + name)}\n"
-                  f"./bbit --config testcase_{name}.json > run_{name}.log 2>&1\n"
-                  f"echo $? > run_{name}.exit\n")
+                  f"export CANN_LM_DEBUG_OUTPUT_DIR={shlex.quote(device + '/debug_' + name)}\n"
+                  f'sh ./run_with_debug.sh "$@" -- ./bbit --config testcase_{name}.json > run_{name}.log 2>&1\n'
+                  "rc=$?\n"
+                  f"printf '%s\\n' \"$rc\" > run_{name}.exit\n"
+                  "exit \"$rc\"\n")
         (root / f"run_{name}.sh").write_text(script, encoding="utf-8", newline="\n")
     write_json(root / "cases.json", cases)
     print(json.dumps({name: case["input_tokens"] for name, case in cases.items()}))

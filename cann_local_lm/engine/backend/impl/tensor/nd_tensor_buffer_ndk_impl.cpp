@@ -23,22 +23,22 @@
 namespace hiai {
 
 NDTensorBufferNDKImpl::NDTensorBufferNDKImpl(NN_Tensor* nnTensor) : nnTensor_(nnTensor) {
-    if (cann_local_lm::engine::MemoryTrace::Get().Enabled())
-        cann_local_lm::engine::MemoryTrace::Get().Tensor(this, GetSize(), desc_);
+    CANN_LM_DEBUG_ONLY(if (cann_local_lm::engine::MemoryTrace::Get().Enabled())
+        cann_local_lm::engine::MemoryTrace::Get().Tensor(this, GetSize(), desc_);)
 }
 
 NDTensorBufferNDKImpl::NDTensorBufferNDKImpl(NN_Tensor* nnTensor, const NDTensorDesc& desc)
     : desc_(desc), nnTensor_(nnTensor)
 {
-    if (cann_local_lm::engine::MemoryTrace::Get().Enabled())
-        cann_local_lm::engine::MemoryTrace::Get().Tensor(this, GetSize(), desc_);
+    CANN_LM_DEBUG_ONLY(if (cann_local_lm::engine::MemoryTrace::Get().Enabled())
+        cann_local_lm::engine::MemoryTrace::Get().Tensor(this, GetSize(), desc_);)
 }
 
 NDTensorBufferNDKImpl::~NDTensorBufferNDKImpl()
 {
     if (nnTensor_ != nullptr) {
         HIAI_NDK_NNTensor_Destroy(&nnTensor_);
-        cann_local_lm::engine::MemoryTrace::Get().Record("free", "tensor", this, 0);
+        CANN_LM_DEBUG_ONLY(cann_local_lm::engine::MemoryTrace::Get().Record("free", "tensor", this, 0);)
     }
 }
 

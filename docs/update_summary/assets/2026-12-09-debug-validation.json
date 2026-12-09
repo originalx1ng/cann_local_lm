@@ -1,0 +1,130 @@
+{
+  "date": "2026-12-09",
+  "branch": "feat/x90-operators",
+  "base_commit": "bb5f5478419e7d7b1c04c25ba39cbf1bc9d284d5",
+  "upstream_baseline": "90612874b37bb00aa9ef0146e1b7c0e4d5c5602b",
+  "purpose": "compile-time removal of local diagnostics and one-command X90 profiling",
+  "host_engine_asan": {
+    "off_passed": 547,
+    "on_passed": 547,
+    "disabled_in_each": 1,
+    "warning_exception": "existing missing-field-initializers in upstream test_c_api.cpp"
+  },
+  "python_launcher_package_metrics_passed": 15,
+  "ohos_engine_builds": [
+    "off",
+    "on"
+  ],
+  "ohos_tool_builds_both_modes": [
+    "run_add",
+    "run_graph",
+    "run_gdn",
+    "probe_load"
+  ],
+  "linux_tool_builds_both_modes": [
+    "compile_add",
+    "compile_graph",
+    "compile_gdn"
+  ],
+  "checks": {
+    "off_has_no_trace_or_sampling_files": true,
+    "off_has_no_local_trace_binary_markers": true,
+    "on_trace_containment_attribution_and_alloc_free_balance": true,
+    "same_output_token_ids_and_text": true,
+    "screen_timeout_restore_executed": true
+  },
+  "device_runs": [
+    {
+      "directory": "examples/x90_models/qwen3_5/perf/results/smoke-250ms-20261209-112318-473a88",
+      "debug": false,
+      "exit_code": 0,
+      "summary": {
+        "build": {
+          "debug": false,
+          "build_type": "Release",
+          "build_kind": "incremental; first run compiles all sources",
+          "configure_s": 0.1556784,
+          "engine_compile_link_s": 11.6261236,
+          "runner_compile_link_s": 1.3835439,
+          "sign_s": 1.1780034,
+          "host_build_total_s": 14.3465217,
+          "engine_sha256": "7fac1f08ef6d01c364aab6998176ce2f75e0871f2d0a5925a36dc4e63d239b7f",
+          "runner_sha256": "e4b4998784bc3891b8d1ba18b4bbeb52ff84f6fc107057c0fd91349e4266773c"
+        },
+        "requests": [
+          {
+            "case": "short_single",
+            "repeat": 0,
+            "ttft_ms": 4069.136,
+            "e2e_ms": 37451.359,
+            "visible_tokens": 20,
+            "with_context_prepare_ms": 37463.535,
+            "finish_reason": 2
+          }
+        ],
+        "ttft_definition": "GenerateAsync entry to first token callback (including special tokens)",
+        "e2e_definition": "GenerateAsync entry to RequestWait return; excludes model load, build, transfer and context setup",
+        "median_ttft_ms": 4069.136,
+        "median_e2e_ms": 37451.359
+      },
+      "samples": 0,
+      "evidence_sha256": {
+        "build.json": "a445725a5184498452c0d7f37b00c3e78471bbc3c197faf81ff0ad33ca917329",
+        "memory-metrics.csv": "a85838642eadd4262ea42323f89656de08fb86502cd06e69a9b3c7fb8c29113a",
+        "memory-tokens.csv": "6fd16261553686903cacd500a92c9e97680ea8c0af62b3759e292781f0a742fa",
+        "memory-short_single-0.txt": "992e5ca256f87821c34efe53690bb88ba9973649ab9e3e9b5604bd68cb6e0d36",
+        "memory-short_single-0-ids.txt": "f461cc7a7e35a278ee4d456e3b3a62abaa28f461cbb4a1dc23587136c5e33582"
+      }
+    },
+    {
+      "directory": "examples/x90_models/qwen3_5/perf/results/smoke-250ms-20261209-113055-cf13c1",
+      "debug": true,
+      "exit_code": 0,
+      "summary": {
+        "build": {
+          "debug": true,
+          "build_type": "Release",
+          "build_kind": "incremental; first run compiles all sources",
+          "configure_s": 0.1470249,
+          "engine_compile_link_s": 14.5277152,
+          "runner_compile_link_s": 1.3710805,
+          "sign_s": 1.181687,
+          "host_build_total_s": 17.2306304,
+          "engine_sha256": "18f9c3e8e81457bc757f7452f88d5dbfeab70e20ad4f1adc63a39b74523ec7cd",
+          "runner_sha256": "e4b4998784bc3891b8d1ba18b4bbeb52ff84f6fc107057c0fd91349e4266773c"
+        },
+        "requests": [
+          {
+            "case": "short_single",
+            "repeat": 0,
+            "ttft_ms": 4065.172,
+            "e2e_ms": 33295.056,
+            "visible_tokens": 20,
+            "with_context_prepare_ms": 33309.199,
+            "finish_reason": 2
+          }
+        ],
+        "ttft_definition": "GenerateAsync entry to first token callback (including special tokens)",
+        "e2e_definition": "GenerateAsync entry to RequestWait return; excludes model load, build, transfer and context setup",
+        "median_ttft_ms": 4065.172,
+        "median_e2e_ms": 33295.056
+      },
+      "samples": 210,
+      "evidence_sha256": {
+        "build.json": "2851ac22f943f1e54cf7e736d60c44a89db2a0f1a799e7fa240125a87c944af3",
+        "memory-metrics.csv": "8c761e8a2b17e34cfb3ab178bcedac2df6c87eed20a0e3164d792baa699d3a77",
+        "memory-tokens.csv": "e69731a350bd240a032494337682ef9e6778ef99028ca6744e071fa4831714a1",
+        "memory-short_single-0.txt": "992e5ca256f87821c34efe53690bb88ba9973649ab9e3e9b5604bd68cb6e0d36",
+        "memory-short_single-0-ids.txt": "f461cc7a7e35a278ee4d456e3b3a62abaa28f461cbb4a1dc23587136c5e33582",
+        "memory-events.csv": "c2d710048cdf0b20bc924ff3daecfb5078170ecb93c58af8179fa3c1257399a6",
+        "memory-memory.csv": "85c57a0104e96e8588f25fd9b5b3eaf897407fc304849873efa12999faa73681",
+        "driver-samples.raw": "bb5c2bd227c597a21802d08fe0c268ac456617f1b3eea47009a8ff043cf883b4"
+      }
+    }
+  ],
+  "limitations": [
+    "One short request per mode, not a performance comparison or long-duration stability test.",
+    "No new full converter/delegate regression; unchanged numerical implementation.",
+    "Engine build time measures incremental cmake build including link; excludes configure, runner, signing and transfer."
+  ]
+}

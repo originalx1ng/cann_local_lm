@@ -454,7 +454,7 @@ std::unique_ptr<TokenizerBase> MakeTokenizer(const TokenizerConfig& cfg, Algorit
 {
     std::unique_ptr<TokenizerBase> tok;
     if (!cfg.tokenizer_file.empty()) {
-        PerfSpan tokenizer_perf("load.tokenizer");
+        CANN_LM_DEBUG_ONLY(PerfSpan tokenizer_perf("load.tokenizer");)
         const std::int64_t start = NowUs();
         Status st = TokenizerFactory::create(algo, cfg, &tok);
         const std::int64_t elapsed = NowUs() - start;
@@ -968,7 +968,7 @@ AutoregressivePipelineExecutor::AutoregressivePipelineExecutor(const ModelArtifa
       preprocessor_(/*tokenizer=*/nullptr, &text_embedding_, parsed_->prefill_chunk_size),
       scheduler_(&prefill_executor_, &decode_executor_, &preprocessor_, &text_embedding_, parsed_->decode_batch_size)
 {
-    PerfSpan perf("load.pipeline");
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("load.pipeline");)
     // ① async 解析 tokenizer.json（与 KV 池构造/执行器 Load 天然并行——
     //    MakeTokenizer 只读 parsed_->tokenizer 配置与 tokenizer.json 文件，
     //    与 executor Load/KV 池构造无共享写）。RAII guard：任何 return
@@ -1242,9 +1242,9 @@ Status AutoregressivePipelineExecutor::CreateContext(Context* out)
 
     ContextId id;
     id.value = next_context_id_.fetch_add(1, std::memory_order_relaxed);
-    PerfContext memory_context("context_create", id.value);
-    MemoryScope memory_scope("context.create.before", "context.create.after");
-    PerfSpan perf("context.create");
+    CANN_LM_DEBUG_ONLY(PerfContext memory_context("context_create", id.value);)
+    CANN_LM_DEBUG_ONLY(MemoryScope memory_scope("context.create.before", "context.create.after");)
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("context.create");)
 
     auto ctx = Context::CreateWithId(id);
 
@@ -1290,9 +1290,9 @@ Status AutoregressivePipelineExecutor::CreateContext(Context* out)
 
 Status AutoregressivePipelineExecutor::SetContext(ContextId cid)
 {
-    PerfContext memory_context("context_set", cid.value);
-    MemoryScope memory_scope("context.set.before", "context.set.after");
-    PerfSpan perf("context.set");
+    CANN_LM_DEBUG_ONLY(PerfContext memory_context("context_set", cid.value);)
+    CANN_LM_DEBUG_ONLY(MemoryScope memory_scope("context.set.before", "context.set.after");)
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("context.set");)
     std::optional<ContextId> prev;
     {
         std::lock_guard<std::mutex> lk(context_mtx_);
@@ -1358,9 +1358,9 @@ Status AutoregressivePipelineExecutor::SetContext(ContextId cid)
 
 Status AutoregressivePipelineExecutor::DestroyContext(ContextId cid)
 {
-    PerfContext memory_context("context_destroy", cid.value);
-    MemoryScope memory_scope("context.destroy.before", "context.destroy.after");
-    PerfSpan perf("context.destroy");
+    CANN_LM_DEBUG_ONLY(PerfContext memory_context("context_destroy", cid.value);)
+    CANN_LM_DEBUG_ONLY(MemoryScope memory_scope("context.destroy.before", "context.destroy.after");)
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("context.destroy");)
     // S7：在飞请求存在 → 显式拒绝（Q5 用户裁定；不再隐式 Cancel——带在飞
     // 销毁是调用方时序错误）。S8：已销毁幂等 SUCCESS。
     {
@@ -1499,7 +1499,7 @@ void AutoregressivePipelineExecutor::AlignPromptCache(ContextCache& cache, std::
 void AutoregressivePipelineExecutor::LogPromptMatch(ContextId cid, const PreparedRequest& prepared)
 {
     // PreparedRequest contains the settled decision after ResumeSlot fallback.
-    if (PerfTrace::Get().Enabled()) {
+    CANN_LM_DEBUG_ONLY(if (PerfTrace::Get().Enabled()) {
         const auto stamp = NowUs();
         const auto metric = [stamp](const char* name, long long value) {
             PerfTrace::Get().Add(name, PerfCurrent(), stamp, stamp, value);
@@ -1511,7 +1511,7 @@ void AutoregressivePipelineExecutor::LogPromptMatch(ContextId cid, const Prepare
         metric("cache.prefill_tokens", prepared.prompt_ids.size() - prepared.reusable);
         metric("cache.hit", prepared.reusable > 0 ? 1 : 0);
         metric("cache.wrapped", prepared.mstats.wrapped ? 1 : 0);
-    }
+    })
     // REQ-11 比对埋点（单点单条；hit = prepared.reusable > 0；input=0 = 空 prompt）。
     // wrapped 字段语义 = 台账长超 keep_cap（复用保真容量 = 各层环最小值：
     // 新契 min(kv_max, C=W+P)、旧契 kv_max，sliding_kv_seq_dim_rebind D6）
@@ -1623,8 +1623,8 @@ Status AutoregressivePipelineExecutor::GenerateAsync(const Prompt& prompt, const
     if (const auto status = ReserveActiveContext(cid); !status.ok()) {
         return status;
     }
-    PerfContext submit_context("submit", cid.value);
-    PerfSpan submit_perf("request.submit", prompt.text.size());
+    CANN_LM_DEBUG_ONLY(PerfContext submit_context("submit", cid.value);)
+    CANN_LM_DEBUG_ONLY(PerfSpan submit_perf("request.submit", prompt.text.size());)
     PreparedRequest prepared;
     if (const auto status = PrepareRequest(prompt, cid, prepared); !status.ok()) {
         ClearActiveGenerate_(cid);
@@ -1725,7 +1725,7 @@ std::string AutoregressivePipelineExecutor::DecodeSample(TokenId token, bool eos
     // 字面量、token_ids 含——拼入恒空，直接跳过省一次查表）
     std::string text_piece;
     if (tokenizer_ && !eos_hit) {
-        PerfSpan detokenize_perf("tokenizer.decode");
+        CANN_LM_DEBUG_ONLY(PerfSpan detokenize_perf("tokenizer.decode");)
         DecodeOptions dec_opts;
         dec_opts.skip_special_tokens = false;
         Status dec_st = tokenizer_->decode({static_cast<int>(token)}, dec_opts, &text_piece);
@@ -1814,7 +1814,7 @@ void AutoregressivePipelineExecutor::EmitSample(RequestImpl& req, TokenId token,
     // before publishing completion; stop/EOS tokens remain suppressed.
     if (req.callback && (!stop_hit || finish_reason == FinishReason::MaxTokens)) {
         try {
-            PerfSpan callback_perf("callback");
+            CANN_LM_DEBUG_ONLY(PerfSpan callback_perf("callback");)
             req.callback(token, text_piece);
         } catch (const std::exception& e) {
             CANN_LLM_LOGW("postprocess.callback: user callback threw (%s), swallowed", e.what());
@@ -1875,9 +1875,9 @@ void AutoregressivePipelineExecutor::ProcessOutput(StepOutput& out, int slot_idx
     if (!req) {
         return;
     }
-    PerfContext post_context(out.is_prefill ? "prefill_sample" : "decode_sample",
-                             req->context_id.value, req->token_ids.size());
-    PerfSpan post_perf("postprocess");
+    CANN_LM_DEBUG_ONLY(PerfContext post_context(out.is_prefill ? "prefill_sample" : "decode_sample",
+                             req->context_id.value, req->token_ids.size());)
+    CANN_LM_DEBUG_ONLY(PerfSpan post_perf("postprocess");)
 
     // 检查 cancel
     if (req->canceled.load(std::memory_order_acquire)) {

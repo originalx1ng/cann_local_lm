@@ -188,7 +188,7 @@ Status WriteMaskTyped(const std::shared_ptr<ITensorBuffer>& t, const std::vector
 Status WriteMask(const std::shared_ptr<ITensorBuffer>& t, const std::vector<int32_t>& q_abs,
                  const MaskGeometry& geometry, const KvCachePool* pool)
 {
-    PerfSpan perf("mask.fill", geometry.rows * geometry.width);
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("mask.fill", geometry.rows * geometry.width);)
     const auto width = geometry.width;
     if (!t || !t->GetData() || width == 0) {
         return Status::INVALID_STATE;
@@ -604,7 +604,7 @@ Status InputAssembler::RepeatFloatPrefillInputs(const TensorList& tensors, const
 Status InputAssembler::AssemblePrefill(SlotId slot, std::size_t chunk_len, TensorList& tensors,
                                        const TensorIndex& name_index)
 {
-    PerfSpan perf("assemble", chunk_len);
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("assemble", chunk_len);)
     if (!pool_) {
         return Status::INVALID_STATE;
     }
@@ -682,7 +682,7 @@ struct InputAssembler::DecodeGeometry {
 Status InputAssembler::AssembleDecode(const std::vector<SlotId>& slots, TensorList& tensors,
                                       const TensorIndex& name_index)
 {
-    PerfSpan perf("assemble", slots.size());
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("assemble", slots.size());)
     if (!pool_) {
         return Status::INVALID_STATE;
     }

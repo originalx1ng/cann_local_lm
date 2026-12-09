@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+CANN_LM_DEBUG=${CANN_LM_DEBUG:-0}
+case "$CANN_LM_DEBUG" in 0|1) ;; *) echo "CANN_LM_DEBUG must be 0 or 1" >&2; exit 2 ;; esac
 if [[ $# != 2 ]]; then
     echo "Usage: build_add.sh CANN_TOOLKIT_PATH NEW_OUTPUT_DIR" >&2
     exit 2
@@ -27,7 +29,7 @@ cmake --install build_out
 vendor="$output/build_out/packages/vendors/cann_local_lm_x90"
 export ASCEND_CUSTOM_OPP_PATH="$vendor${ASCEND_CUSTOM_OPP_PATH:+:$ASCEND_CUSTOM_OPP_PATH}"
 export ASCEND_SLOG_PRINT_TO_STDOUT=1
-g++ -std=c++17 -Wall -Wextra -Werror "$repo/examples/x90_operators/add/compile_add.cpp" \
+g++ -DCANN_LM_DEBUG="$CANN_LM_DEBUG" -std=c++17 -Wall -Wextra -Werror "$repo/examples/x90_operators/add/compile_add.cpp" \
     -I "$toolkit/include" -I "$toolkit/include/external" -I "$vendor/op_proto/inc" \
     -L "$toolkit/lib64" -Wl,-rpath,"$toolkit/lib64" \
     -lge_compiler -lgraph -lgraph_base -lregister -o compile_add

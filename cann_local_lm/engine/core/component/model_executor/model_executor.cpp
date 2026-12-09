@@ -804,9 +804,9 @@ Status ModelExecutor::LoadWeights(const std::string& weight, int seq_len, std::i
         const std::int64_t weights_start = NowUs();
         CANN_LLM_LOGI("perf.load.graph: phase=%s elapsed=%.3f ms", seq_len > 1 ? "prefill" : "decode",
                       UsToMs(weights_start - graph_start));
-        PerfSpan weight_perf("load.weights");
+        CANN_LM_DEBUG_ONLY(PerfSpan weight_perf("load.weights");)
         auto w_st = model_manager_->InitWeights(weight);
-        weight_perf.Stop();
+        CANN_LM_DEBUG_ONLY(weight_perf.Stop();)
         if (w_st != hiai::SUCCESS) {
             CANN_LLM_LOGE("loader.load.init_weights: backend InitWeights failed (st=%d, weight=%s)",
                           static_cast<int>(w_st), weight.c_str());
@@ -816,8 +816,8 @@ Status ModelExecutor::LoadWeights(const std::string& weight, int seq_len, std::i
         CANN_LLM_LOGI("perf.load.weights: phase=%s elapsed=%.3f ms", seq_len > 1 ? "prefill" : "decode",
                       UsToMs(NowUs() - weights_start));
         // Inventory/procfs/query overhead is diagnostic, separate from InitWeights.
-        PerfSpan inventory_perf("load.weight_inventory");
-        TraceModelWeights(*model_manager_, weight);
+        CANN_LM_DEBUG_ONLY(PerfSpan inventory_perf("load.weight_inventory");)
+        CANN_LM_DEBUG_ONLY(TraceModelWeights(*model_manager_, weight);)
     } else {
         // 无权重路径（图权重合一/测试形态）：graph 段耗时在此收口
         CANN_LLM_LOGI("perf.load.graph: phase=%s elapsed=%.3f ms", seq_len > 1 ? "prefill" : "decode",
@@ -870,9 +870,9 @@ Status ModelExecutor::RegisterGraphTensors(const std::shared_ptr<IBuiltModel>& b
 Status ModelExecutor::Load(const ArtifactSource& omc, const std::string& weight, const ModelConfig& config, int seq_len,
                            uint32_t share_weights_model_id)
 {
-    PerfContext load_context(seq_len > 1 ? "load_prefill" : "load_decode");
-    MemoryScope memory_scope("model.load.before", "model.load.after");
-    PerfSpan load_perf("load.model");
+    CANN_LM_DEBUG_ONLY(PerfContext load_context(seq_len > 1 ? "load_prefill" : "load_decode");)
+    CANN_LM_DEBUG_ONLY(MemoryScope memory_scope("model.load.before", "model.load.after");)
+    CANN_LM_DEBUG_ONLY(PerfSpan load_perf("load.model");)
     std::lock_guard<std::mutex> lk(lifecycle_mutex_);
     ReleaseLocked(model_manager_);
     input_tensors_.clear();
@@ -894,7 +894,7 @@ Status ModelExecutor::Load(const ArtifactSource& omc, const std::string& weight,
     // 加载耗时观测：graph 段 = 自此起至工位建立完毕（含
     // restore/init/descs/修正/tensor 申请/池绑定）；weights 段 = InitWeights。
     // 仅成功路径输出（失败路径的信息不完整、无观测价值，log.h 无级联抑制）。
-    PerfSpan graph_perf("load.graph_and_tensors");
+    CANN_LM_DEBUG_ONLY(PerfSpan graph_perf("load.graph_and_tensors");)
     const std::int64_t graph_start = NowUs();
 
     std::shared_ptr<IBuiltModel> built;
@@ -904,7 +904,7 @@ Status ModelExecutor::Load(const ArtifactSource& omc, const std::string& weight,
     if (auto status = RegisterGraphTensors(built, config, seq_len); !status.ok()) {
         return status;
     }
-    graph_perf.Stop();
+    CANN_LM_DEBUG_ONLY(graph_perf.Stop();)
     if (auto status = LoadWeights(weight, seq_len, graph_start); !status.ok()) {
         return status;
     }
@@ -981,7 +981,7 @@ Status ModelExecutor::ForwardPrefill(const ForwardOptions& opts) { return Forwar
 
 Status ModelExecutor::ForwardImpl(const ForwardOptions& opts, bool isPrefill)
 {
-    PerfSpan perf("forward", opts.chunk_len);
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("forward", opts.chunk_len);)
     if (!static_cast<bool>(*this)) {
         CANN_LLM_LOGW("executor.forward: executor not ready (model not loaded or pool/assembler missing)");
         return Status::FAILURE; // A2:未加载返 FAILURE(非 INVALID_STATE)— bbit 契约只认 SUCCESS/FAILURE
@@ -996,7 +996,7 @@ Status ModelExecutor::ForwardImpl(const ForwardOptions& opts, bool isPrefill)
     }
 
     std::lock_guard<std::mutex> lk(forward_mutex_);
-    PerfSpan assemble_perf("forward.assemble");
+    CANN_LM_DEBUG_ONLY(PerfSpan assemble_perf("forward.assemble");)
 
     Status st;
     if (isPrefill) {
@@ -1008,8 +1008,8 @@ Status ModelExecutor::ForwardImpl(const ForwardOptions& opts, bool isPrefill)
     } else {
         st = assembler_->AssembleDecode(opts.slots, input_tensors_, input_name_index_);
     }
-    assemble_perf.Stop();
-    PerfSpan diagnostic_perf("forward.diagnostics_before");
+    CANN_LM_DEBUG_ONLY(assemble_perf.Stop();)
+    CANN_LM_DEBUG_ONLY(PerfSpan diagnostic_perf("forward.diagnostics_before");)
     // assemble 失败细节由 InputAssembler 记录（缺工位名/KV 光标越界），此处不重复记。
     if (!st.ok()) {
         return st;
@@ -1029,17 +1029,17 @@ Status ModelExecutor::ForwardImpl(const ForwardOptions& opts, bool isPrefill)
     const std::size_t dump_round = NextDumpRound();
     DebugDumpTensors(input_tensors_, "in", dump_mode, dump_round, pool_);
 
-    diagnostic_perf.Stop();
-    MemoryTrace::Get().Snapshot("backend.before");
-    PerfSpan run_perf("backend.run_sync");
+    CANN_LM_DEBUG_ONLY(diagnostic_perf.Stop();)
+    CANN_LM_DEBUG_ONLY(MemoryTrace::Get().Snapshot("backend.before");)
+    CANN_LM_DEBUG_ONLY(PerfSpan run_perf("backend.run_sync");)
     auto be_st = model_manager_->Run(input_tensors_, output_tensors_);
-    run_perf.Stop();
-    if (PerfTrace::Get().Enabled()) {
+    CANN_LM_DEBUG_ONLY(run_perf.Stop();)
+    CANN_LM_DEBUG_ONLY(if (PerfTrace::Get().Enabled()) {
         const auto stamp = NowUs();
         PerfTrace::Get().Add("backend.return_status", PerfCurrent(), stamp, stamp, static_cast<int>(be_st));
-    }
-    MemoryTrace::Get().Snapshot("backend.after");
-    PerfSpan after_perf("forward.diagnostics_after");
+    })
+    CANN_LM_DEBUG_ONLY(MemoryTrace::Get().Snapshot("backend.after");)
+    CANN_LM_DEBUG_ONLY(PerfSpan after_perf("forward.diagnostics_after");)
 
     DebugDumpTensors(output_tensors_, "out", dump_mode, dump_round, pool_);
     if (dfx_) {

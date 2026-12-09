@@ -1,5 +1,8 @@
 #ifndef CANN_LM_ENGINE_UTILS_MEMORY_MODEL_H
 #define CANN_LM_ENGINE_UTILS_MEMORY_MODEL_H
+
+#include "utils/debug_config.h"
+#if CANN_LM_DEBUG
 #include "utils/memory_trace.h"
 #include "model_manager/model_manager.h"
 #include <nlohmann/json.hpp>
@@ -61,4 +64,5 @@ inline void TraceModelWeights(hiai::IModelManager& manager, const std::string& d
     }
 }
 } // namespace cann_local_lm::engine
+#endif // CANN_LM_DEBUG
 #endif

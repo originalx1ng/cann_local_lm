@@ -90,7 +90,7 @@ std::vector<float> Sampler::ApplyRepetitionPenalty(std::vector<float> logits, co
 
 std::vector<float> Sampler::ApplyTemperature(std::vector<float> logits, float temperature)
 {
-    PerfSpan perf("sample.temperature", logits.size());
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("sample.temperature", logits.size());)
     // ② logits / temperature；t<=0 钳到极小正值避免除零（退化为贪心）。
     float t = (temperature <= 0.0f) ? 1e-8f : temperature;
     for (float& v : logits) {
@@ -101,7 +101,7 @@ std::vector<float> Sampler::ApplyTemperature(std::vector<float> logits, float te
 
 std::vector<float> Sampler::ApplyTopK(std::vector<float> logits, std::optional<int> top_k)
 {
-    PerfSpan perf("sample.top_k", logits.size());
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("sample.top_k", logits.size());)
     // ③ 只留概率最高 k 个，其余 -inf。k/None 或 >=vocab 或 <=0 → 跳过。
     if (!top_k) {
         return logits;
@@ -142,7 +142,7 @@ std::vector<float> Sampler::ApplyPrecomputedTopK(std::vector<float> logits,
 
 std::vector<float> Sampler::ApplyTopP(std::vector<float> logits, std::optional<float> top_p)
 {
-    PerfSpan perf("sample.top_p", logits.size());
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("sample.top_p", logits.size());)
     // ④ 核采样：累计概率达 p 后截尾；保留最高概率项。p/None → 跳过。
     if (!top_p) {
         return logits;
@@ -184,7 +184,7 @@ std::vector<float> Sampler::ApplyTopP(std::vector<float> logits, std::optional<f
 
 std::vector<float> Sampler::Normalize(const std::vector<float>& logits)
 {
-    PerfSpan perf("sample.softmax", logits.size());
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("sample.softmax", logits.size());)
     // ⑤ softmax 归一化（数值稳定）。
     return softmax_stable(logits);
 }
@@ -201,7 +201,7 @@ int32_t Sampler::Pick(const std::vector<float>& probs, bool do_sample, std::opti
 
 int32_t Sampler::PickWithState(const std::vector<float>& probs, std::optional<uint64_t> seed, RandomState& random)
 {
-    PerfSpan perf("sample.pick", probs.size());
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("sample.pick", probs.size());)
     if (!random) {
         random.emplace(seed ? *seed : std::random_device{}());
     }
@@ -358,7 +358,7 @@ Status Sampler::Sample(ITensorBuffer& batch_logits, int slot, const SamplingPara
 Status Sampler::Sample(ITensorBuffer& batch_logits, int slot, const SamplingParams& params,
                        const std::vector<TokenId>& generated_ids, TokenId* out, RandomState& random)
 {
-    PerfSpan perf("sample.total");
+    CANN_LM_DEBUG_ONLY(PerfSpan perf("sample.total");)
     if (!out || slot < 0) {
         return Status::INVALID_ARGUMENT;
     }
@@ -401,7 +401,7 @@ Status Sampler::Sample(ITensorBuffer& batch_logits, int slot, const SamplingPara
         return Status::SUCCESS;
     }
 
-    PerfSpan materialize_perf("sample.logits_convert", candidates);
+    CANN_LM_DEBUG_ONLY(PerfSpan materialize_perf("sample.logits_convert", candidates);)
     SamplerInputs in;
     in.logits = ReadLogitsRow(data, dtype, offset, candidates);
     // generated_ids 剪枝（R1 配套）：默认零拷贝——算法层入参面是
@@ -411,7 +411,7 @@ Status Sampler::Sample(ITensorBuffer& batch_logits, int slot, const SamplingPara
         in.generated_ids.assign(generated_ids.begin(), generated_ids.end());
     }
 
-    materialize_perf.Stop();
+    CANN_LM_DEBUG_ONLY(materialize_perf.Stop();)
     SamplerOutput res = SampleWithState(std::move(in), cfg, random);
     *out = static_cast<TokenId>(res.next_token_id); // 算法层返回 [0, vocab) 下标
     return Status::SUCCESS;

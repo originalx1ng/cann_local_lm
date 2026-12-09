@@ -12,6 +12,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(cann_backend LANGUAGES C CXX)
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/debug.cmake)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
@@ -70,6 +72,7 @@ target_include_directories(cann_backend SYSTEM PUBLIC
     ${API_FW} ${EXT_CANN} ${CMAKE_CURRENT_SOURCE_DIR}/..
 )
 target_compile_definitions(cann_backend PUBLIC)
+target_link_libraries(cann_backend PUBLIC cann_lm_debug_options)
 target_link_libraries(cann_backend PUBLIC hiai_ndk cann_backend_support)
 
 # ── smoke ──
