@@ -1,0 +1,3 @@
+# Windows-side report plotting and Gemma embedding packing; capture uses stdlib.
+matplotlib==3.11.2
+numpy==2.5.4

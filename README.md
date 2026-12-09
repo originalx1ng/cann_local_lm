@@ -167,8 +167,8 @@ export WORK="$PWD/output/qwen35-build-001"
 mkdir -p "$WORK"
 bash scripts/build.sh third_party
 BUILD_DIR="$WORK/compiler" bash scripts/cann_lm_compile/build_cpp.sh
-bash examples/x90_operators/gated_delta_rule/build_gdn.sh "$CANN" "$WORK/gdn"
-bash examples/x90_operators/common/build_simple_ops.sh "$CANN" "$WORK/simple"
+bash operators/x90/test/gated_delta_rule/build_gdn.sh "$CANN" "$WORK/gdn"
+bash operators/x90/test/common/build_simple_ops.sh "$CANN" "$WORK/simple"
 
 export COMPILER="$WORK/compiler/cann_lm_compile"
 export GDN_OPP="$WORK/gdn/build_out/packages/vendors/cann_local_lm_x90_gdn"
@@ -207,9 +207,12 @@ cann_local_lm/
 │   ├── third_party/          # nlohmann/json (vendored, MIT)
 │   └── build.sh              # 一站式构建 (C++ Backend → ctest → wheel)
 ├── docs/                     # 设计文档 (converter + engine + 构建 + 版本演进)
+├── operators/                # 自定义算子源码与验证
+│   └── x90/
+│       ├── <op>/             # 算子实现、Host tiling、CPU 参考
+│       └── test/             # 单算子编译、部署、精度验证及验收记录
 ├── examples/                 # 端到端用例 (omc 编译 + NPU 出字验证)
-│   ├── x90_operators/        # X90 自定义算子、Host tiling、OPP 构建与精度验证
-│   └── x90_models/qwen3_5/   # Qwen3.5-0.8B 整图导出、编译、打包与真机对比
+│   └── x90_models/           # 完整模型导出、编译、打包与统一性能采集
 ├── scripts/                  # 构建脚本 (build.sh + build.conf + set_env*.sh + cann_lm_compile/)
 ├── tests/                    # 单元测试 (cpp/ + python/)
 ├── ci/                       # CI/CD

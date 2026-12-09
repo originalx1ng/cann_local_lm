@@ -1367,9 +1367,9 @@ HF (Gemma4ClippableLinear):           cann_local_lm (nn.Linear):
 
 `ChunkGatedDeltaRule` 的 `reg_register.h` 声明接受 FP16/BF16 的 query、key、value、beta、initial_state、out 和 final_state；`g` 保持 FP32，序列长度保持 INT32。增加 FP16 声明用于匹配 X90 导出图，不代表已提供 X90 kernel。
 
-开发入口、独立算子包、可复现 GE 编译脚本及精度契约见 [X90 算子开发说明](../../../../operators/x90/README.md)。GDN 已实现 X90 FP16 kernel，支持 B=1、T=1/64、H=16、Dk=Dv=128，并通过单步、状态链及边界真机验证。编译进程通过 `ASCEND_CUSTOM_OPP_PATH` 加载 vendor `cann_local_lm_x90_gdn`，沿用现有节点类型和属性，不修改 converter 的输入顺序。具体支持范围和加载步骤见 [GDN 接入说明](../../../../examples/x90_operators/gated_delta_rule/README.md)。当前 prefill 是逐 token 递推基线，完整模型仍待验证。
+开发入口、独立算子包、可复现 GE 编译脚本及精度契约见 [X90 算子开发说明](../../../../operators/x90/README.md)。GDN 已实现 X90 FP16 kernel，支持 B=1、T=1/64、H=16、Dk=Dv=128，并通过单步、状态链及边界真机验证。编译进程通过 `ASCEND_CUSTOM_OPP_PATH` 加载 vendor `cann_local_lm_x90_gdn`，沿用现有节点类型和属性，不修改 converter 的输入顺序。具体支持范围和加载步骤见 [GDN 接入说明](../../../../operators/x90/test/gated_delta_rule/README.md)。当前 prefill 是逐 token 递推基线，完整模型仍待验证。
 
-KirinX90 的 SiLU、Softplus、l2norm 和 K=4 逐通道 conv1d 由 `_x90_simple_ops.py` 映射到四个 `X90*` 自定义节点；其余 SoC 不启用这些节点。conv1d 保留可选 bias，只接管 groups=C、stride=dilation=1、padding=0/3 的目标场景。编译进程需加载 vendor `cann_local_lm_x90_simple`，详见 [四算子构建与验收](../../../../examples/x90_operators/common/README.md)。
+KirinX90 的 SiLU、Softplus、l2norm 和 K=4 逐通道 conv1d 由 `_x90_simple_ops.py` 映射到四个 `X90*` 自定义节点；其余 SoC 不启用这些节点。conv1d 保留可选 bias，只接管 groups=C、stride=dilation=1、padding=0/3 的目标场景。编译进程需加载 vendor `cann_local_lm_x90_simple`，详见 [四算子构建与验收](../../../../operators/x90/test/common/README.md)。
 
 X90 编译设置 `ge.exec.precision_mode=must_keep_origin_dtype`，防止 GE 将 FP32 gate 和自定义算子输入降为 FP16。这是精度要求，可能使此前依赖隐式降精度的其它算子暴露支持限制；完整模型需重新编译并验收。
 

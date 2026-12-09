@@ -1,6 +1,6 @@
 # Gemma trace 性能与内存分析报告
 
-分析日期：2026-12-01。原始目录：`A:/code/MoE建模/Gemma4-X90/perf/results/dialogue-250ms-20261130-173030`。最终版本整理于 2026-12-03；原始 trace 保持不变。
+分析日期：2026-12-01。原始目录：`A:/code/MoE建模/cann_local_lm/examples/x90_models/gemma4/output/trace/dialogue-250ms-20261130-173030`。最终版本整理于 2026-12-03；原始 trace 保持不变。
 
 ## 主要发现
 

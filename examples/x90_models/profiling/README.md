@@ -27,18 +27,18 @@ Gemma 和 Qwen3.5 共用同一个入口、编译程序、设备 runner、采样�
 | `-IntervalMs 250` | debug 内存采样间隔；支持 250、500、1000 ms |
 | `-CleanBuild` | 清理构建目标后全量重编；默认增量构建 |
 | `-BuildOnly` | 只编译和签名，不操作设备 |
-| `-ResultsRoot <目录>` | 覆盖统一结果根目录 |
+| `-CheckOnly` | 仅检查工具路径并打印当前配置；不编译、不操作设备、不创建结果 |
+| `-ResultsRoot <目录>` | 覆盖结果根目录，保留 `<指定目录>/<模型>/<任务>` 约定 |
 | `-DeviceModelDir <设备目录>` | 覆盖该模型的部署根目录；仍按模型配置解析其内部布局 |
 | `-Target <设备ID>` | 连接多台设备时指定目标 |
 
-还可用 `-WorkspaceRoot`、`-SdkNative`、`-Java`、`-SignerJar`、`-Python`、`-Hdc` 指定构建工具路径。模型图和权重需要预先部署，不在每次 trace 采集时重新转换。默认目录沿用本工作站已有部署；当前 HiShell 输入辅助程序要求设备路径不含空格或引号。
+还可用 `-WorkspaceRoot`、`-SdkNative`、`-Java`、`-SignerJar`、`-Python`、`-Hdc` 指定工具路径，准备步骤见 [公共依赖](../tools/README.md)。签名 JAR 默认位于 `tools/local/binary-sign-tool.jar`。模型图和权重需要预先部署，不在每次 trace 采集时重新转换。默认设备目录沿用既有部署；HiShell 输入辅助程序要求设备路径不含空格或引号。
 
 ## 统一结果目录
 
 ```text
-profiling/results/
-  gemma/<suite>-debug<0或1>-<时间戳>-<任务ID>/
-  qwen3.5/<suite>-debug<0或1>-<时间戳>-<任务ID>/
+gemma4/output/trace/<suite>-debug<0或1>-<时间戳>-<任务ID>/
+qwen3_5/output/trace/<suite>-debug<0或1>-<时间戳>-<任务ID>/
 ```
 
 每个任务都有相同的 `build.json`、`capture.json`、`model-profile.json`、`summary.txt`、`summary.json`、`memory-metrics.csv`、`memory-tokens.csv` 及输入/输出文本。开启 debug 时，两者都增加 `memory-events.csv`、`memory-memory.csv`、`driver-samples.raw` 和 `driver-samples/`。
@@ -51,8 +51,21 @@ profiling/results/
 
 ## 原有入口
 
-旧 Qwen `qwen3_5/run_profile.ps1` 仅作为转发入口，调用同一公共实现，不再维护独立采集代码。历史结果保留原位置。
+`gemma4/run_profile.ps1`、`qwen3_5/run_profile.ps1` 都仅预选模型并转发同一公共入口。历史结果已迁入各模型的 `output/trace/`。
 
-本工作站根目录 `A:\code\MoE建模\run_profile.ps1` 是公共入口的快捷方式，也接受相同参数。外层 Gemma/Qwen 的 `perf/run.ps1` 只是预选相应模型的快捷方式。
+本工作站根目录 `A:\code\MoE建模\run_profile.ps1` 仍是公共入口快捷方式。原外层两个模型目录已拆分归并，旧采集器保存在各模型 `output/archive/perf/` 供追溯。
 
 分支修改范围、宏实现和验证证据见 [调试宏与统一采集说明](../../../docs/update_summary/2026-12-09-branch-audit-and-debug-switch.md)。
+
+## 历史 trace 分析
+
+公共解析、内存导出和调度由本目录提供；模型专用缓存校验、图表和报告规则由各模型目录提供。以下命令适用于原有完整 16 请求 dialogue 数据，不能把新 smoke 的一个请求当作完整对话实验：
+
+```powershell
+python examples/x90_models/profiling/analyze.py examples/x90_models/gemma4/output/trace/dialogue-250ms-20261130-173030 --model gemma --allow-irregular-sampling
+python examples/x90_models/profiling/analyze.py examples/x90_models/qwen3_5/output/trace/dialogue-250ms-20261201-115917 --model qwen3.5 --allow-irregular-sampling --allow-slow-sampling
+```
+
+分析只读取原始 CSV，但会更新同目录的派生 CSV/JSON、图表及报告；要保持已发布派生结果不变，请先复制该次采集目录后再分析。`--allow-irregular-sampling` 明确保留实际时间空档，绝不插值。Qwen 历史诊断另支持 `--allow-failed-requests`、`--allow-slow-sampling`，使用时保留失败状态和采样未达标标记。
+
+上例 Qwen 历史数据的目标周期是 250 ms，实际平均约 401.788 ms，原摘要已标记 `sampling_rate_within_5_percent=false`，因此必须显式传 `--allow-slow-sampling`；这不会把它改称均匀 250 ms 数据。

@@ -8,6 +8,7 @@
 
 | 文件 | 用途 |
 |---|---|
+| `download.py`、`source-manifest.json` | 按保存的来源版本和 SHA-256 下载到 `output/hf/`；`--verify-only` 只核验 |
 | `export.sh` | 从 HF 本地权重导出完整 prefill/decode EPAIR |
 | `compile.sh` | 加载 GDN 与四算子 vendor，依次编译 decode/prefill |
 | `audit_omc.py` | 审计 atc 解析出的最终任务引擎及状态输入名，拒绝 AICPU 回退和接口缺失 |
@@ -19,10 +20,13 @@
 | `compare_device.py` | 核对生成状态、tokenizer、同步 token 和逐步 logits |
 | `pack_runtime.py` | 生成 HiShell 运行包，设置二进制/脚本的执行权限 |
 | `reports/` | 小体积验收记录，明确区分编译成功和真机生成成功 |
+| `analyze_dialogue.py`、`plot_memory_composition.py`、`report.py` | Qwen 专用的状态、缓存校验及分析，通过公共 `profiling/analyze.py` 调用 |
+
+原始模型、编译结果和运行包均在 `output/`；历史与新 trace 统一在 `output/trace/<任务>/`。原外层 Qwen 工程及原 Gemma VM 输出中的 Qwen 文件已归并到这里；旧编译探针和采集器保存在 `output/archive/`。公共依赖见 [tools/](../tools/README.md)，可选编译虚拟机见 [vm/](../vm/README.md)。
 
 ## 构建与打包
 
-先按 [GDN](../../x90_operators/gated_delta_rule/README.md) 和 [四算子](../../x90_operators/common/README.md) 构建 vendor 及生产 `cann_lm_compile`。编译器目录须包含配套的注册插件和运行时库；使用当前分支编译器，其 X90 配置保持原始 dtype 并禁用旧内核编译缓存。Python 环境需包含匹配 CANN 的 torch/torchair/torch_delegate。脚本使用 LF 换行。
+先按 [GDN](../../../operators/x90/test/gated_delta_rule/README.md) 和 [四算子](../../../operators/x90/test/common/README.md) 构建 vendor 及生产 `cann_lm_compile`。编译器目录须包含配套的注册插件和运行时库；使用当前分支编译器，其 X90 配置保持原始 dtype 并禁用旧内核编译缓存。Python 环境需包含匹配 CANN 的 torch/torchair/torch_delegate。脚本使用 LF 换行。
 
 ```bash
 export CONVERTER_PYTHON=/path/to/converter/venv/bin/python

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 
-from examples.x90_operators.add.add_data import generate, verify
+from operators.x90.test.add.add_data import generate, verify
 
 
 class AddDataTests(unittest.TestCase):

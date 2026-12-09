@@ -10,7 +10,7 @@
 
 报告包含加载子阶段、权重载入、逐请求 prefill / decode / sampling、TTFT、单步分位数、内存峰值及发生时刻、全程内存图、加载与清理窗口放大图、采样质量和解释限制。Qwen3.5 主报告内已包含完整算子适配章节，说明五类自定义算子、GE 转换规则、状态与精度修正、历史验收及潜在问题。
 
-Gemma 使用已确认路径 `A:/code/MoE建模/Gemma4-X90/perf/results/dialogue-250ms-20261130-173030`；Qwen3.5 使用 `A:/code/MoE建模/Qwen3.5-0.8B-X90/perf/results/dialogue-250ms-20261201-115917`。原始 trace 保持不变，原始文件 SHA256 已附在对应报告末尾。
+Gemma 使用已确认路径 `A:/code/MoE建模/cann_local_lm/examples/x90_models/gemma4/output/trace/dialogue-250ms-20261130-173030`；Qwen3.5 使用 `A:/code/MoE建模/cann_local_lm/examples/x90_models/qwen3_5/output/trace/dialogue-250ms-20261201-115917`。原始 trace 保持不变，原始文件 SHA256 已附在对应报告末尾。
 
 本目录保留三份报告的 Markdown / HTML、10 张 PNG 图和本阅读索引，共 17 个文件。HTML 图片全部内嵌；Markdown 与 PNG 保持同目录即可显示。HTML 中的实现和验收资料链接指向 GitHub，查看这些外部资料需要联网。
 

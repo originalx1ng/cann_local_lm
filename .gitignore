@@ -47,8 +47,12 @@ output/
 deps/
 .cache/
 
-# 鸿蒙签名工具 (12MB 商业工具, 不入库)
+# 本地签名工具（获取/构建方法见 examples/x90_models/tools/README.md）
 tools/binary-sign-tool.jar
+
+# 模型示例的本地依赖与可选编译虚拟机；脚本和说明仍入库
+/examples/x90_models/tools/local/
+/examples/x90_models/vm/local/
 
 # 鸿蒙部署包产物 (编译输出, 不入库; 本地保留供部署, 见 docs/adr/0003)
 deploy_ohos/

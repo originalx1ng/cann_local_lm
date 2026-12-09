@@ -150,7 +150,7 @@ RSS 快照会漏掉两个采样点之间的短时峰值，所以另列内核高�
 
 补充程序还单独记录了 `ExecutorDestroy` 的调用边界：基线 244.354 ms，同步后 214.194 ms。这包含引擎、缓存、映射和后端资源的销毁，不是纯权重卸载耗时。补充运行的创建 API 耗时为 1195.311 / 1266.124 ms，decode 后端中位数为 1699.972 / 1489.621 ms，与主矩阵的相对快慢不同，再次说明当前顺序运行不足以做性能定论。该程序开启了两次 tensor dump，其端到端耗时也不能直接与未开启 dump 的主矩阵比较。
 
-汇总数字、逐请求结果、文件哈希和两份引擎的 SHA-256 见[本次验证数据](assets/2026-12-08-x90-sync-validation.json)。完整真机 CSV、输出文本、tensor dump 和补充程序源码已归档入库，见[原始数据包及核验方法](2026-12-09-workspace-cleanup-and-validation-data.md#真机原始数据)，下载后可按逐文件 SHA-256 清单核验。本机 `cann_local_lm-sync/build_sync_ohos/device-results` 及其上级目录仍保留原件；主机原始日志仍在 `Gemma4-X90/build-vm/output/sync-20261208-host-results`。这些是本次最终验证证据，不覆盖之前的运行包或历史 trace。
+汇总数字、逐请求结果、文件哈希和两份引擎的 SHA-256 见[本次验证数据](assets/2026-12-08-x90-sync-validation.json)。完整真机 CSV、输出文本、tensor dump 和补充程序源码已归档入库，见[原始数据包及核验方法](2026-12-09-workspace-cleanup-and-validation-data.md#真机原始数据)，下载后可按逐文件 SHA-256 清单核验。本机 `cann_local_lm-sync/build_sync_ohos/device-results` 及其上级目录仍保留原件；主机原始日志仍在 `examples/x90_models/vm/local/output/sync-20261208-host-results`。这些是本次最终验证证据，不覆盖之前的运行包或历史 trace。
 
 ## 6. 本次结论的边界
 

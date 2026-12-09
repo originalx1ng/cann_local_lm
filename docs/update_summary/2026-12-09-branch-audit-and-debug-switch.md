@@ -14,7 +14,7 @@
 | `converter/saver.py`、`models/export_wrapper.py`、`models/qwen3_5/` | 运行时输入使用真实层号；短 prefill 只用真实 token 更新卷积和递归状态；导出有效长度 | 保留功能修正 |
 | `models/fused_ops/chunk_gated_delta_rule.py` | X90 GDN 的类型和导出路径适配 | 保留 |
 | `engine/` 的 10 个实现文件及 3 个 trace 头文件 | 权重/模型加载、prefill/decode、组装、采样、回调、上下文管理、内存分配释放等诊断记录 | 全部受统一编译宏控制 |
-| `examples/x90_operators/` | 生成输入、编译、设备运行、精度比较、非法输入验证 | C++ 普通诊断输出与额外计时受宏控制；实际失败原因、参数用法、测试结论继续输出 |
+| `operators/x90/test/` | 生成输入、编译、设备运行、精度比较、非法输入验证 | C++ 普通诊断输出与额外计时受宏控制；实际失败原因、参数用法、测试结论继续输出 |
 | `examples/x90_models/qwen3_5/` | 整图导出、编译、兼容性审计、CPU/设备比较、运行包准备与打包 | 启动脚本支持 debug 开关；新增一键性能测试 |
 | `tests/`、`torch_delegate/tests/CMakeLists.txt` | 算子参考和数据测试、运行输入命名、短 prefill、单 token prefill、trace 完整性检查；上游合并时的主机测试配置修正 | 增加宏关闭无副作用、启动开关、指标口径与超时恢复测试 |
 | README、贡献说明、文档及 `reports/` | X90 使用说明、算子验收记录、Gemma/Qwen trace 报告和上游同步结果 | 保留历史结论；新增本说明和最新入口 |
@@ -87,7 +87,7 @@ cmake ... -DCANN_LM_DEBUG=ON
 
 TTFT 的“首 token”是 C API 首次回调，可能涉及特殊 token，不保证等于用户看到的第一个中文字。E2E 表示请求结束，既可能是自然停止，也可能达到 `-MaxTokens` 上限；不保证每次回答在语义上完整。逐请求 CSV 保存结束原因和 token 数，`summary.json` 另存包含上下文准备的时间。
 
-新结果统一保存在 `examples/x90_models/profiling/results/<模型>/<任务目录>/`，历史结果保留原位置：
+新结果及历史 trace 现已统一保存在各模型的 `output/trace/<任务目录>/`，详见 [目录迁移记录](2026-12-09-model-directory-layout.md)。以下 JSON 中的路径记录的是采集当时位置：
 
 - `model-profile.json`：本次实际使用的模型路径、tokenizer、对话模板与停止标记配置。
 - `build.json`、构建/签名日志：构建耗时、宏状态、二进制 SHA256。

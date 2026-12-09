@@ -1,6 +1,6 @@
 #include "../../../cann_local_lm/engine/utils/debug_config.h"
 // Distinguish an offline-model load failure from engine state/tensor binding.
-#include "../../x90_operators/common/nnrt_runtime.h"
+#include "../../../operators/x90/test/common/nnrt_runtime.h"
 
 int main(int argc, char** argv) {
   if (argc != 3 && argc != 4) {

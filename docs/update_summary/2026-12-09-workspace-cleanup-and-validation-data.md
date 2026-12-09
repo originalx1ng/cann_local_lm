@@ -44,7 +44,7 @@
 - 额外收录 8 个补充文件：`greedy-dialogue.cpp`、`run-greedy.sh`、`package_recipe.py`、`summarize_validation.py`、`device-manifest.json`、`greedy-baseline-check.json`、`greedy-synced-check.json`、`validation-summary.json`。
 - 压缩包包含 **460 个文件**，大小 **60,628,903 字节（57.82 MiB）**。包内 `device-results/` 保留原目录结构；`supplementary/` 存放补充文件。
 - 原目录和压缩包内全部文件的大小及 SHA-256 已逐一核对一致，清单还包含整个压缩包的 SHA-256。
-- 本包不包含模型权重、引擎部署二进制或虚拟机；相关运行包仍在本地保留。主机回归原始日志仍在 `Gemma4-X90/build-vm/output/sync-20261208-host-results`，本次上传范围是上述真机数据及补充文件。
+- 本包不包含模型权重、引擎部署二进制或虚拟机；相关运行包仍在本地保留。主机回归原始日志仍在 `examples/x90_models/vm/local/output/sync-20261208-host-results`，本次上传范围是上述真机数据及补充文件。
 
 压缩包 SHA-256：
 

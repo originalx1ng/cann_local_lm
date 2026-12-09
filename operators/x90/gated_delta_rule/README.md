@@ -1,6 +1,6 @@
 # Gated Delta Rule（KirinX90）
 
-[X90 开发入口](../README.md) · [构建与真机验收](../../../examples/x90_operators/gated_delta_rule/README.md) · [验收报告](../../../examples/x90_operators/reports/2026-11-30-gdn.json) · [CPU 标杆](reference.py) · [测试](../../../tests/python/operators/x90/test_gated_delta_rule.py)
+[X90 开发入口](../README.md) · [构建与真机验收](../test/gated_delta_rule/README.md) · [验收报告](../test/reports/2026-11-30-gdn.json) · [CPU 标杆](reference.py) · [测试](../../../tests/python/operators/x90/test_gated_delta_rule.py)
 
 已实现 Ascend C kernel、Host tiling、shape/dtype 推导、源码算子包和 GE 图编译，保持生产 converter 的 `ChunkGatedDeltaRule` 名称、输入顺序及 `scale_value` 属性。T=1 decode 和 T=64 prefill 已完成 11 组真机精度验证。prefill 当前使用逐 token 递推，是正确性基线，尚未实现并行分块优化。
 

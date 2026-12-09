@@ -1,6 +1,6 @@
 """Export X90 fallback and unaligned data-movement regression graphs.
 
-Each test has one input/output so x90_operators/common/run_graph can execute it.
+Each test has one input/output so operators/x90/test/common/run_graph can execute it.
 """
 import argparse
 import json

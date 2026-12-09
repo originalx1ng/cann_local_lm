@@ -8,4 +8,4 @@ prefill 的 padding=3 产生长度 L+3，因果截断由调用方处理；decode
 
 Ascend C 节点 `X90DepthwiseConv1D` 直接实现四路 FP32 乘加及可选 bias，支持 FP16/FP32、静态正维度和上述 padding 契约。越界位置直接贡献零；输出使用 DataCopyPad，支持非对齐长度和通道数。注册与入口在 `op_host/`、`op_kernel/`。
 
-生产 converter 在 KirinX90 下识别 `[C,1,4]`、groups=C 的 conv1d，校验 stride、dilation、padding 和 bias 后发出新节点，因此不会遗漏 bias。其它卷积仍走原路径。统一构建及比较命令见 [四算子说明](../../../examples/x90_operators/common/README.md)，产物在 `examples/x90_operators/artifacts/simple_ops/`。这不是通用 Conv2D 实现，完整模型的状态缓存与生成流程仍需另行验收。
+生产 converter 在 KirinX90 下识别 `[C,1,4]`、groups=C 的 conv1d，校验 stride、dilation、padding 和 bias 后发出新节点，因此不会遗漏 bias。其它卷积仍走原路径。统一构建及比较命令见 [四算子说明](../test/common/README.md)，产物在 `operators/x90/test/artifacts/simple_ops/`。这不是通用 Conv2D 实现，完整模型的状态缓存与生成流程仍需另行验收。

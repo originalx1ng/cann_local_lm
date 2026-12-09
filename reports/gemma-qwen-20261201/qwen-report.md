@@ -1,6 +1,6 @@
 # Qwen3.5-0.8B trace 性能与内存分析报告
 
-分析日期：2026-12-01。原始目录：`A:/code/MoE建模/Qwen3.5-0.8B-X90/perf/results/dialogue-250ms-20261201-115917`。最终版本整理于 2026-12-03；原始 trace 保持不变。
+分析日期：2026-12-01。原始目录：`A:/code/MoE建模/cann_local_lm/examples/x90_models/qwen3_5/output/trace/dialogue-250ms-20261201-115917`。最终版本整理于 2026-12-03；原始 trace 保持不变。
 
 ## 主要发现
 
@@ -28,7 +28,7 @@ Qwen3.5 的 4 次 R2 保留 Context／缓冲分配，但 reused_tokens 全为 0�
 
 本次目标是 Qwen3.5-0.8B 的 24 层文本模型：18 层线性注意力、6 层全注意力，batch=1、prefill=64、decode=1、KV 容量 2048。权重和状态以 FP16 为主，GDN 的 gate 输入及内部累加使用 FP32；视觉路径和其他模型尺寸未包含在验收内。
 
-2026-11-27 的原始编译记录中，`ChunkGatedDeltaRule`、`Conv2DV2`、`L2Normalize`、`SoftplusV2`、`Swish` 分别有 18、18、36、18、60 个节点无法分配执行引擎。后续即使生成了 OMC，也曾有 `Sigmoid`／`SplitV` 共 48 个节点落入 AICPU，使该移动端运行链路无法创建 executor。因此要同时解决“可编译”“可加载”和“数值正确”，不能只检查 OMC 文件是否存在。初始记录位于本地工程 `A:/code/MoE建模/Qwen3.5-0.8B-X90/README.md` 与 `operator-audit.json`，未包含在本 GitHub 仓库中。
+2026-11-27 的原始编译记录中，`ChunkGatedDeltaRule`、`Conv2DV2`、`L2Normalize`、`SoftplusV2`、`Swish` 分别有 18、18、36、18、60 个节点无法分配执行引擎。后续即使生成了 OMC，也曾有 `Sigmoid`／`SplitV` 共 48 个节点落入 AICPU，使该移动端运行链路无法创建 executor。因此要同时解决“可编译”“可加载”和“数值正确”，不能只检查 OMC 文件是否存在。初始记录位于本地工程 `A:/code/MoE建模/cann_local_lm/examples/x90_models/qwen3_5/reports/initial-bringup.md` 与 `examples/x90_models/qwen3_5/reports/initial-operator-audit.json`，现已归档到本仓库。
 
 下表的节点数来自 **native-v6 最终 OMC 审计**，不是原始导出图，也不是 trace 中的执行次数。两个图各有 150 个五类自定义算子节点；prefill / decode 的 AIcoreEngine 节点总数分别为 1081 / 967，`cpu_nodes=[]`，状态输入接口检查通过。GE_LOCAL、RTS 还有常量、数据和控制节点；“无 AICPU 回退”不表示 tokenizer、embedding 查表或采样等主机工作消失。[native-v6 审计与验收 JSON](../../examples/x90_models/qwen3_5/reports/2026-12-01.json)
 
@@ -96,7 +96,7 @@ kernel 在一次调用内用 FP32 保存和更新 state，输出及 final_state 
 | 12-01 native-v6 整图 | 64-token 完整块、17-token 短输入和 117-token 跨块均有与 CPU 一致的 16-token 贪心结果；跨块三次独立复测共六次同步／异步生成匹配 | 首次跨块同步生成曾失败，稳定性仍未通过；短输入首 logits 余弦约 0.98578，token 一致也不等于 logits 高精度。 |
 | 本报告 12-01 性能 trace | 16/16 个请求返回成功，能完成多轮业务场景 | 这轮不是逐算子精度验收，也没有新的逐步 CPU logits 对照。 |
 
-单算子原始摘要：[四算子验收](../../examples/x90_operators/reports/2026-11-30-simple-ops.json)、[GDN 验收](../../examples/x90_operators/reports/2026-11-30-gdn.json)。整图与后续回归：[12-01 验收](../../examples/x90_models/qwen3_5/reports/2026-12-01.json)。本章源码口径为仓库提交 `332e18a140b78f673982477ef72922c38daef8aa` 中的实现；历史实测版本以各验收摘要记录为准。当前 GDN 和共享 kernel 已有后续修改，不能直接套用 11-30 的通过结论。
+单算子原始摘要：[四算子验收](../../operators/x90/test/reports/2026-11-30-simple-ops.json)、[GDN 验收](../../operators/x90/test/reports/2026-11-30-gdn.json)。整图与后续回归：[12-01 验收](../../examples/x90_models/qwen3_5/reports/2026-12-01.json)。本章源码口径为仓库提交 `332e18a140b78f673982477ef72922c38daef8aa` 中的实现；历史实测版本以各验收摘要记录为准。当前 GDN 和共享 kernel 已有后续修改，不能直接套用 11-30 的通过结论。
 
 ### 已知问题、潜在风险与性能影响
 

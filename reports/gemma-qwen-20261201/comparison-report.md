@@ -1,6 +1,6 @@
 # Gemma 与 Qwen3.5 trace 对比报告
 
-分析日期：2026-12-01。最终版本整理于 2026-12-03。Gemma 已按用户确认改用 `Gemma4-X90/perf/results/dialogue-250ms-20261130-173030`；Qwen3.5 使用 `Qwen3.5-0.8B-X90/perf/results/dialogue-250ms-20261201-115917`。最初误填的 114430 目录实际也是 Qwen，未纳入本报告。
+分析日期：2026-12-01。最终版本整理于 2026-12-03。Gemma 已按用户确认改用 `examples/x90_models/gemma4/output/trace/dialogue-250ms-20261130-173030`；Qwen3.5 使用 `examples/x90_models/qwen3_5/output/trace/dialogue-250ms-20261201-115917`。最初误填的 114430 目录实际也是 Qwen，未纳入本报告。
 
 ## 核心结论
 

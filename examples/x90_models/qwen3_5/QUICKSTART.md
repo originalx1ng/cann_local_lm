@@ -24,7 +24,7 @@ git log -1 --oneline
 
 本分支包含 2026-12-01 的整图修复：非对齐 Concat/Slice 转换、短 prefill 的状态更新、实际层号的运行时输入命名，以及本目录的 export/compile/prepare/pack 脚本。`93f0e5a` 仅包含此前的算子开发，不能直接复现 native-v6；已有旧克隆请在 `feat/x90-operators` 分支执行 `git pull --ff-only` 更新后再操作。
 
-Git 只保存代码和小体积报告。以下内容需另行准备：CANN SDK、OHOS Native SDK、签名工具、原始 HF 权重、编译后的 OMC/权重及签名 ELF。
+Git 只保存代码和小体积报告。以下内容需另行准备：CANN SDK、OHOS Native SDK、签名工具、原始 HF 权重、编译后的 OMC/权重及签名 ELF。获取和路径配置见 [公共依赖说明](../tools/README.md)，可选编译虚拟机见 [vm/](../vm/README.md)。新采集结果默认写入本目录的 `output/trace/`。
 
 ## 路径 A：先运行现成模型
 
@@ -95,7 +95,7 @@ Linux 需要带 KirinX90 支持的 CANN mobile-station 9.3.0、CMake、C++ 编�
 
 本次导出环境为 Python 3.10 / PyTorch 2.9.0+cpu / NumPy 2.2.6 / protobuf 3.20.3 / transformers 5.14.1 / safetensors 0.8.0，另有与 PyTorch ABI 匹配的 TorchAir 和仓内 torch_delegate。按 [构建指南的 P1 converter 环境](../../../docs/zh/build_guide.md#p1-converter-venv-安装) 准备；该环境不安装 torch_npu。不要将本机 CPU 精度检查用的其他 PyTorch 版本直接替换导出环境。
 
-准备原始 `Qwen/Qwen3.5-0.8B` HF 模型目录，包含模型配置、tokenizer 和 safetensors 权重。当前工作站可复用 `A:/code/MoE建模/Gemma4-X90/build-vm/output/qwen35/hf`；新机器需自行准备同一份模型。
+准备原始 `Qwen/Qwen3.5-0.8B` HF 模型目录，包含模型配置、tokenizer 和 safetensors 权重。当前工作站可复用 `A:/code/MoE建模/cann_local_lm/examples/x90_models/qwen3_5/output/hf`；新机器需自行准备同一份模型。
 
 从 Linux 仓库根目录设置实际路径：
 
@@ -121,8 +121,8 @@ mkdir -p "$WORK"
 bash scripts/build.sh third_party
 BUILD_DIR="$WORK/compiler" bash scripts/cann_lm_compile/build_cpp.sh
 
-bash examples/x90_operators/gated_delta_rule/build_gdn.sh "$CANN" "$WORK/gdn"
-bash examples/x90_operators/common/build_simple_ops.sh "$CANN" "$WORK/simple"
+bash operators/x90/test/gated_delta_rule/build_gdn.sh "$CANN" "$WORK/gdn"
+bash operators/x90/test/common/build_simple_ops.sh "$CANN" "$WORK/simple"
 
 export COMPILER="$WORK/compiler/cann_lm_compile"
 export GDN_OPP="$WORK/gdn/build_out/packages/vendors/cann_local_lm_x90_gdn"

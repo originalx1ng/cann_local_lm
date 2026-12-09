@@ -10,7 +10,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[4]
 SPEC = importlib.util.spec_from_file_location(
-    "simple_ops_data", ROOT / "examples/x90_operators/common/simple_ops_data.py"
+    "simple_ops_data", ROOT / "operators/x90/test/common/simple_ops_data.py"
 )
 DATA = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(DATA)

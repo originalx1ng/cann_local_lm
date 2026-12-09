@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 import torch
 
-from examples.x90_operators.gated_delta_rule.data import Case, generate, verify
+from operators.x90.test.gated_delta_rule.data import Case, generate, verify
 from operators.x90.gated_delta_rule.reference import gated_delta_rule
 
 
