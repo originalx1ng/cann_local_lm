@@ -72,4 +72,4 @@ def launch(command):
     if not ready():
         return False
     shell("uitest uiInput keyEvent 2054")
-    return True
+    return focus

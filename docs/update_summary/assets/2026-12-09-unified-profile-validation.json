@@ -1,0 +1,224 @@
+{
+  "date": "2026-12-09",
+  "base_commit": "b209067fa6545125e8b29f7eb07369ca2a3b05f7",
+  "entry": "examples/x90_models/run_profile.ps1",
+  "models_config": "examples/x90_models/profiling/models.json",
+  "shared_build_capture_sampler_and_runner": true,
+  "host_script_profile_tests_passed": 23,
+  "same_summary_schema_for_both_models": true,
+  "same_output_text_and_token_ids_between_modes_for_each_model": true,
+  "same_historical_eight_prompt_inputs": true,
+  "screen_timeout_restored_after_each_completed_capture": true,
+  "runs": [
+    {
+      "model": "gemma",
+      "debug": false,
+      "directory": "examples/x90_models/profiling/results/gemma/smoke-debug0-20261209-122117-eb46b8",
+      "summary": {
+        "model": "gemma",
+        "build": {
+          "model": "gemma",
+          "debug": false,
+          "build_type": "Release",
+          "build_kind": "incremental; first run compiles all sources",
+          "configure_s": 0.164123,
+          "engine_compile_link_s": 11.7732914,
+          "runner_compile_link_s": 3.3174726,
+          "sign_s": 1.0823354,
+          "host_build_total_s": 16.3403315,
+          "engine_sha256": "7fac1f08ef6d01c364aab6998176ce2f75e0871f2d0a5925a36dc4e63d239b7f",
+          "runner_sha256": "b194edfe793555f55f74a367628136b8f8779753e8dc2c064be84469fbefaf3b"
+        },
+        "requests": [
+          {
+            "case": "short_single",
+            "repeat": 0,
+            "ttft_ms": 2153.888,
+            "e2e_ms": 65810.219,
+            "visible_tokens": 24,
+            "with_context_prepare_ms": 65874.371,
+            "finish_reason": 0
+          }
+        ],
+        "ttft_definition": "GenerateAsync entry to first token callback (including special tokens)",
+        "e2e_definition": "GenerateAsync entry to RequestWait return; excludes model load, build, transfer and context setup",
+        "median_ttft_ms": 2153.888,
+        "median_e2e_ms": 65810.219
+      },
+      "trace": {},
+      "evidence_sha256": {
+        "build.json": "e78f641316188db9aed458331dbfe33fb358bfc6a3cf8b7976db1080b6d436bc",
+        "capture.json": "4608c0db4919d738cf202315ca98207aa32d72e5f1cb6946ecfc4ca28f3856b3",
+        "model-profile.json": "6502f30438d9353df46227caa00c6647e4c12cb82c8c667cdf8773002ddaa16e",
+        "memory-metrics.csv": "300b414d3a21c079052268d5f0b8f380193c73920e28afb434cad67c0ae7d754",
+        "memory-tokens.csv": "9b924200a9a12a8279222c5d3af80fc9dadaa9fd3a5574d3e16602b0c7167c88",
+        "memory-short_single-0.txt": "5fed4cfebe4944e4f3cfbe07a95608bb3d28dd7a49ab764b9276da59b1106a30",
+        "memory-short_single-0-ids.txt": "6d95200a4d507b94cb6fa80e205a426194b75be2c908400431b59b99d3758a7c"
+      }
+    },
+    {
+      "model": "gemma",
+      "debug": true,
+      "directory": "examples/x90_models/profiling/results/gemma/smoke-debug1-20261209-121235-2dc060",
+      "summary": {
+        "model": "gemma",
+        "build": {
+          "model": "gemma",
+          "debug": true,
+          "build_type": "Release",
+          "build_kind": "incremental; first run compiles all sources",
+          "configure_s": 1.6225721,
+          "engine_compile_link_s": 14.1469961,
+          "runner_compile_link_s": 3.5563399,
+          "sign_s": 1.1155471,
+          "host_build_total_s": 20.4454503,
+          "engine_sha256": "18f9c3e8e81457bc757f7452f88d5dbfeab70e20ad4f1adc63a39b74523ec7cd",
+          "runner_sha256": "51abc88fa993019bc5bd0ed0db99046790183dabf0fe0c11f74a5d52dbd858f0"
+        },
+        "requests": [
+          {
+            "case": "short_single",
+            "repeat": 0,
+            "ttft_ms": 2907.607,
+            "e2e_ms": 56746.586,
+            "visible_tokens": 24,
+            "with_context_prepare_ms": 56800.194,
+            "finish_reason": 0
+          }
+        ],
+        "ttft_definition": "GenerateAsync entry to first token callback (including special tokens)",
+        "e2e_definition": "GenerateAsync entry to RequestWait return; excludes model load, build, transfer and context setup",
+        "median_ttft_ms": 2907.607,
+        "median_e2e_ms": 56746.586
+      },
+      "trace": {
+        "events": 648,
+        "balanced_allocations": 96,
+        "memory_samples": 331
+      },
+      "evidence_sha256": {
+        "build.json": "6390c1c7eebbfbe4a219b6c92850d81fbd70d8dfb9626acdce785f8749c1a5b5",
+        "capture.json": "8b22b96746a7e002de4581674c675c1f95feb262eb813e488abae77329efb188",
+        "model-profile.json": "6502f30438d9353df46227caa00c6647e4c12cb82c8c667cdf8773002ddaa16e",
+        "memory-metrics.csv": "7de19d36873559e1ddbc39bf75c504e802dd20b4d82ecaf166a07c35050c5de7",
+        "memory-tokens.csv": "62b3abf8bca6f9727acf7d34d0bffe7236af0abd6203f29933661384d1fa493f",
+        "memory-short_single-0.txt": "5fed4cfebe4944e4f3cfbe07a95608bb3d28dd7a49ab764b9276da59b1106a30",
+        "memory-short_single-0-ids.txt": "6d95200a4d507b94cb6fa80e205a426194b75be2c908400431b59b99d3758a7c",
+        "memory-events.csv": "d5750d13c78a89385cbf3d6d9bee792ff49cecc23a5c82accc411df0139d302c",
+        "memory-memory.csv": "a6558eab8f3e9cf582dfe84e422a12456b84e92ab8b9446f3ae8edf2a765245c",
+        "driver-samples.raw": "6ce9a245ceebe84f97ea3284b47d00afb41b51cbfe4e15ab8c19421524f558ad"
+      }
+    },
+    {
+      "model": "qwen3.5",
+      "debug": false,
+      "directory": "examples/x90_models/profiling/results/qwen3.5/smoke-debug0-20261209-122355-124765",
+      "summary": {
+        "model": "qwen3.5",
+        "build": {
+          "model": "qwen3.5",
+          "debug": false,
+          "build_type": "Release",
+          "build_kind": "incremental; first run compiles all sources",
+          "configure_s": 0.1318392,
+          "engine_compile_link_s": 11.1615123,
+          "runner_compile_link_s": 3.3261377,
+          "sign_s": 1.1274395,
+          "host_build_total_s": 15.7500134,
+          "engine_sha256": "7fac1f08ef6d01c364aab6998176ce2f75e0871f2d0a5925a36dc4e63d239b7f",
+          "runner_sha256": "b194edfe793555f55f74a367628136b8f8779753e8dc2c064be84469fbefaf3b"
+        },
+        "requests": [
+          {
+            "case": "short_single",
+            "repeat": 0,
+            "ttft_ms": 5447.185,
+            "e2e_ms": 41728.765,
+            "visible_tokens": 20,
+            "with_context_prepare_ms": 41741.694,
+            "finish_reason": 2
+          }
+        ],
+        "ttft_definition": "GenerateAsync entry to first token callback (including special tokens)",
+        "e2e_definition": "GenerateAsync entry to RequestWait return; excludes model load, build, transfer and context setup",
+        "median_ttft_ms": 5447.185,
+        "median_e2e_ms": 41728.765
+      },
+      "trace": {},
+      "evidence_sha256": {
+        "build.json": "604271a411bfef2591613b962b7d5a77e4cc7d44d4b7146bd37a27a0ace6ea5f",
+        "capture.json": "45a3ba5af8e942056114d2cef6ee1aba7af435476fdc8f503691add81bdd3367",
+        "model-profile.json": "1188081a7b4101a799104839270e77eddaaf7b796c76c1313ce4cc5d1796a496",
+        "memory-metrics.csv": "7f5ef28ec4318c61cded487113f72b932a66cff1d6cc5bd0bae6e6803e0938e0",
+        "memory-tokens.csv": "608aa2d953250ec7f040ab595deba39247a77f6bd09eb147c362a82dc1e48b8a",
+        "memory-short_single-0.txt": "992e5ca256f87821c34efe53690bb88ba9973649ab9e3e9b5604bd68cb6e0d36",
+        "memory-short_single-0-ids.txt": "f461cc7a7e35a278ee4d456e3b3a62abaa28f461cbb4a1dc23587136c5e33582"
+      }
+    },
+    {
+      "model": "qwen3.5",
+      "debug": true,
+      "directory": "examples/x90_models/profiling/results/qwen3.5/smoke-debug1-20261209-121509-6552f5",
+      "summary": {
+        "model": "qwen3.5",
+        "build": {
+          "model": "qwen3.5",
+          "debug": true,
+          "build_type": "Release",
+          "build_kind": "incremental; first run compiles all sources",
+          "configure_s": 0.1623566,
+          "engine_compile_link_s": 14.6617285,
+          "runner_compile_link_s": 3.6436509,
+          "sign_s": 1.1249695,
+          "host_build_total_s": 19.5961388,
+          "engine_sha256": "18f9c3e8e81457bc757f7452f88d5dbfeab70e20ad4f1adc63a39b74523ec7cd",
+          "runner_sha256": "51abc88fa993019bc5bd0ed0db99046790183dabf0fe0c11f74a5d52dbd858f0"
+        },
+        "requests": [
+          {
+            "case": "short_single",
+            "repeat": 0,
+            "ttft_ms": 5415.033,
+            "e2e_ms": 37527.019,
+            "visible_tokens": 20,
+            "with_context_prepare_ms": 37542.729,
+            "finish_reason": 2
+          }
+        ],
+        "ttft_definition": "GenerateAsync entry to first token callback (including special tokens)",
+        "e2e_definition": "GenerateAsync entry to RequestWait return; excludes model load, build, transfer and context setup",
+        "median_ttft_ms": 5415.033,
+        "median_e2e_ms": 37527.019
+      },
+      "trace": {
+        "events": 571,
+        "balanced_allocations": 61,
+        "memory_samples": 228
+      },
+      "evidence_sha256": {
+        "build.json": "6867e08463c9a33b295b390f5254e9b55c9544f6e2b43e787b806739c8b6051e",
+        "capture.json": "61f95a6d6913884c4e3f4765e4ae9d40ff016e8b0c0526292ed2ee76ae8a3c93",
+        "model-profile.json": "1188081a7b4101a799104839270e77eddaaf7b796c76c1313ce4cc5d1796a496",
+        "memory-metrics.csv": "4d64897ca9bd574e55ee8a83ef432b47545c58d3d666013e4d63c02ebda886fe",
+        "memory-tokens.csv": "3f247ccdef349f7fdcdabccddb55e9c0e6c6ac80398bf2fd99c5866b35fcd454",
+        "memory-short_single-0.txt": "992e5ca256f87821c34efe53690bb88ba9973649ab9e3e9b5604bd68cb6e0d36",
+        "memory-short_single-0-ids.txt": "f461cc7a7e35a278ee4d456e3b3a62abaa28f461cbb4a1dc23587136c5e33582",
+        "memory-events.csv": "622e75f278422dfce25c90d37ca0eb2e2fa77ce29a07ad6b500243e0cb77131a",
+        "memory-memory.csv": "e1a0ed52bddf15e580325f8ceb5a1c12b215f64a96365f067aaa592a28e9cd5d",
+        "driver-samples.raw": "552ee704e2d9878c33844197e864d0a3695d6f786b12501650aabee4b5987cd0"
+      }
+    }
+  ],
+  "failed_launch_attempts": [
+    {
+      "directory": "examples/x90_models/profiling/results/gemma/smoke-debug0-20261209-121734-05d17d",
+      "reason": "HiShell window capacity reached; inference was not started. Retried successfully after user closed idle windows."
+    }
+  ],
+  "limitations": [
+    "One short request per model/mode; full 16-request dialogue suite not rerun.",
+    "Results do not constitute a controlled performance comparison.",
+    "Runner and scripts changed; engine/operator computation unchanged, so engine/converter/delegate suites were not repeated.",
+    "OFF test commands included a terminal exit after the finished job; exit did not close the window. Final launcher retains the historical command without exit."
+  ]
+}

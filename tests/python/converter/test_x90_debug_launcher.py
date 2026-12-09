@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[3] / "examples/x90_models/qwen3_5/run_with_debug.sh"
+SCRIPT = Path(__file__).resolve().parents[3] / "examples/x90_models/profiling/run_with_debug.sh"
 pytestmark = pytest.mark.skipif(shutil.which("sh") is None, reason="requires POSIX sh")
 
 

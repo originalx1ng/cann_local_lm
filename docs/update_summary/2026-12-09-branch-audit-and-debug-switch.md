@@ -1,4 +1,4 @@
-# 分支复核、调试宏和一键运行
+# 分支复核、调试宏和统一模型采集
 
 整理时间：2026-12-09。复核对象为 `feat/x90-operators`，修改前版本 `bb5f547`。以已合入的官方上游 `9061287` 为基线，检查本地新增内容；比较时忽略换行符和纯空白差异，避免把整段上游代码误判为本地新增。上游更新本身见 [官方更新说明](2026-12-08-official-upstream-changes.md)。
 
@@ -49,27 +49,27 @@ cmake ... -DCANN_LM_DEBUG=ON
 
 ## 一键入口
 
-仓库内正式入口：[run_profile.ps1](../../examples/x90_models/qwen3_5/run_profile.ps1)。它沿用历史 `capture_memory.py → run_dialogue.sh → profile-dialogue` 的 C API 测试方式，将所需采集程序和提示词收进仓库。
+仓库内正式入口：[run_profile.ps1](../../examples/x90_models/run_profile.ps1)。Gemma 和 Qwen3.5 共用构建、采集和计时实现，区别仅在 `profiling/models.json` 中的模型配置。它沿用历史 `capture_memory.py → run_dialogue.sh → profile-dialogue` 的 C API 测试方式，将所需采集程序和提示词收进仓库。
 
 在本工作站 PowerShell 执行：
 
 ```powershell
-& 'A:\code\MoE建模\cann_local_lm\examples\x90_models\qwen3_5\run_profile.ps1'
+& 'A:\code\MoE建模\cann_local_lm\examples\x90_models\run_profile.ps1' -Model qwen3.5
 ```
 
 默认跑一个短提示词请求，最多生成 24 个 token，编译 OFF 引擎，不采集内部 trace 和额外的内存采样。它会自动编译、签名、上传、在新 HiShell 中运行、收回结果，并打印生成文本与时间。
 
 ```powershell
 # 开启内部 trace 和每 250 ms 的外部内存采样。
-& 'A:\code\MoE建模\cann_local_lm\examples\x90_models\qwen3_5\run_profile.ps1' -EnableDebug
+& 'A:\code\MoE建模\cann_local_lm\examples\x90_models\run_profile.ps1' -Model qwen3.5 -EnableDebug
 
 # 历史完整矩阵：长短输入、单轮/多轮/摘要压缩，共 16 个请求。
-& 'A:\code\MoE建模\cann_local_lm\examples\x90_models\qwen3_5\run_profile.ps1' -EnableDebug -Suite dialogue
+& 'A:\code\MoE建模\cann_local_lm\examples\x90_models\run_profile.ps1' -Model qwen3.5 -EnableDebug -Suite dialogue
 
 # 要测全量引擎编译时间，加 -CleanBuild；只编译不连接设备，加 -BuildOnly。
 ```
 
-工作区外层的 `Qwen3.5-0.8B-X90/perf/run.ps1` 是同一入口的快捷转发。旧的 `qperf.sh` 指向历史固定任务目录，不作为新任务入口。
+将上面的 `-Model qwen3.5` 改为 `-Model gemma` 即可采集 Gemma，其他参数和输出完全相同。完整参数见 [统一入口说明](../../examples/x90_models/profiling/README.md)。工作区根目录 `run_profile.ps1`，以及外层 Gemma/Qwen 的 `perf/run.ps1` 都只是快捷转发。旧的仓库 Qwen 启动入口也转发至公共实现。旧的 `qperf.sh` 指向历史固定任务目录，不作为新任务入口。
 
 前提：设备已解锁、HiShell 可用；已有兼容的 prefill/decode 图、权重和 tokenizer。脚本检查这些文件，不重新转换或覆盖模型。新机器仍需准备 OHOS SDK、Python、Java、签名工具和 HDC，可以用 `-WorkspaceRoot`、`-SdkNative`、`-Java`、`-SignerJar`、`-Python`、`-Hdc` 覆盖路径；多设备时指定 `-Target`，模型路径可用 `-DeviceModelDir` 修改。当前 HiShell 输入辅助程序要求设备目录不含空格或引号。
 
@@ -87,8 +87,9 @@ cmake ... -DCANN_LM_DEBUG=ON
 
 TTFT 的“首 token”是 C API 首次回调，可能涉及特殊 token，不保证等于用户看到的第一个中文字。E2E 表示请求结束，既可能是自然停止，也可能达到 `-MaxTokens` 上限；不保证每次回答在语义上完整。逐请求 CSV 保存结束原因和 token 数，`summary.json` 另存包含上下文准备的时间。
 
-结果保存在 `examples/x90_models/qwen3_5/perf/results/<任务目录>/`：
+新结果统一保存在 `examples/x90_models/profiling/results/<模型>/<任务目录>/`，历史结果保留原位置：
 
+- `model-profile.json`：本次实际使用的模型路径、tokenizer、对话模板与停止标记配置。
 - `build.json`、构建/签名日志：构建耗时、宏状态、二进制 SHA256。
 - `summary.txt`、`summary.json`：每个请求的 TTFT、E2E 和中位数。
 - `memory-metrics.csv`、`memory-tokens.csv`、提示词和输出文本：原始请求级证据。
@@ -96,7 +97,7 @@ TTFT 的“首 token”是 C API 首次回调，可能涉及特殊 token，不�
 
 debug 中的额外内存查询和文件写入会影响性能。内存分配账本也不等于 PSS 或 NPU 实际驻留内存；对比性能时使用相同模式，分析内存时区分这些口径。
 
-## 验证结果
+## 调试宏首次改动的验证结果（b209067）
 
 - 主机 C++ 引擎 ASAN 回归：OFF 和 ON 各 **547 项通过**，各有 1 项上游已有的禁用测试。此次没有重跑 converter/delegate 全套测试，因为它们的计算代码没有变动。
 - Python 启动/打包/指标测试 **15 项通过**，包括从 ELF 字符串识别构建能力、启动参数清理、失败退出码及恢复设备熄屏时间。
@@ -117,3 +118,24 @@ debug 中的额外内存查询和文件写入会影响性能。内存分配账�
 实际发现并修复了 OHOS `grep` 在 ELF 内嵌 NUL 字节之后查找字符串可能漏匹配的问题。启动器改用 `strings` 提取字符串后检查，避免把已经开启宏的库误判为普通库。
 
 可追溯数据见 [本次验证记录](assets/2026-12-09-debug-validation.json)。原始二进制、逐 token CSV 和内存采样保留在本地结果目录，不上传大体积构建产物。
+
+## 后续统一 Gemma / Qwen 入口的验证
+
+在 `b209067` 基础上，把原来放在 Qwen 目录下的通用构建、采集、采样和 runner 移到 `examples/x90_models/profiling/`。两模型使用同一个入口和同一个 C++ runner；配置保存于 `models.json`，每次实际使用的配置也保存为 `model-profile.json`。Gemma 的 `e2e/model.json`、BPE、`<|turn>` 模板与 Qwen 的 `runtime_model.json`、Qwen tokenizer、`<|im_start|>` 模板各自保留。
+
+两模型原有的八份输入文本逐文件一致，现在只保留一份。测试验证了 C++ 实际读取配置后的首轮模板、多轮拼接、已有结束标记不重复追加、停止 token 和设备目录解析。连同原有启动、打包、计时和新增窗口归属检查，共 **23 项自动化测试通过**。
+
+真机通过同一入口运行以下四种组合，均退出成功：
+
+| 模型 | Debug | 引擎编译+链接 | TTFT | 请求 E2E |
+|---|---|---:|---:|---:|
+| Gemma | OFF | 11.773 s | 2.154 s | 65.810 s |
+| Gemma | ON | 14.147 s | 2.908 s | 56.747 s |
+| Qwen3.5 | OFF | 11.162 s | 5.447 s | 41.729 s |
+| Qwen3.5 | ON | 14.662 s | 5.415 s | 37.527 s |
+
+每个模型 OFF/ON 的提示词、输出文本和完整 token ID 均一致；OFF 没有新增 trace 或外部内存采样文件，ON 的性能事件归属与分配释放配对均通过检查。两模型 `summary.json` 的字段和计时口径完全相同。仍然是每种组合一个短请求，未重跑完整 16 请求矩阵，也不能用这四个单次结果判断 debug 的性能影响。
+
+测试时遇到过 HiShell 窗口达到上限，脚本没有向旧窗口输入命令；关闭空闲窗口后重试成功。当前入口保留对新窗口和焦点的检查，达到窗口上限时会提示关闭空闲窗口，不强制结束用户正在使用的 HiShell。
+
+完整记录和原始文件校验值见 [统一入口验证记录](assets/2026-12-09-unified-profile-validation.json)。本轮没有修改引擎和算子的计算代码，因此未重复运行此前的全部引擎、converter 和 delegate 测试。

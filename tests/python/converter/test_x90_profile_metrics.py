@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-PROFILE = Path(__file__).resolve().parents[3] / 'examples/x90_models/qwen3_5/perf'
+PROFILE = Path(__file__).resolve().parents[3] / 'examples/x90_models/profiling'
 sys.path.insert(0, str(PROFILE))
 spec = importlib.util.spec_from_file_location('x90_profile_capture', PROFILE / 'capture.py')
 capture = importlib.util.module_from_spec(spec)
@@ -23,7 +23,7 @@ def fixture(out, **override):
         writer = csv.DictWriter(stream, fieldnames=row)
         writer.writeheader()
         writer.writerow(row)
-    (out / 'build.json').write_text(json.dumps(dict(engine_compile_link_s=3.5, build_kind='clean')), encoding='utf-8')
+    (out / 'build.json').write_text(json.dumps(dict(model='gemma', engine_compile_link_s=3.5, build_kind='clean')), encoding='utf-8')
 
 
 def test_separates_build_context_and_request_times(tmp_path):

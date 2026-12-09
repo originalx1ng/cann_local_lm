@@ -21,7 +21,7 @@ def main():
     parser.add_argument("--device-root", required=True)
     args = parser.parse_args()
     root = args.runtime
-    shutil.copyfile(Path(__file__).with_name("run_with_debug.sh"), root / "run_with_debug.sh")
+    shutil.copyfile(Path(__file__).resolve().parents[1] / "profiling/run_with_debug.sh", root / "run_with_debug.sh")
     device = args.device_root.rstrip("/")
     tokenizer = AutoTokenizer.from_pretrained(args.hf, local_files_only=True)
     meta = json.loads((root / "model.json").read_text(encoding="utf-8"))

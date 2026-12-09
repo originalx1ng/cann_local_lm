@@ -5,10 +5,10 @@
 设备连接并解锁、HiShell 可用，且已有部署好的 Qwen3.5 模型时，直接在 PowerShell 执行：
 
 ```powershell
-& 'A:\code\MoE建模\cann_local_lm\examples\x90_models\qwen3_5\run_profile.ps1'
+& 'A:\code\MoE建模\cann_local_lm\examples\x90_models\run_profile.ps1' -Model qwen3.5
 ```
 
-自动编译、签名、上传和运行，明确输出引擎编译耗时、TTFT、输入提交到请求完成的 E2E 耗时以及生成文本。默认一个短请求、最多 24 token；`-EnableDebug` 打开编译宏与 trace/内存采样，`-Suite dialogue` 跑历史 16 请求矩阵，`-CleanBuild` 测全量引擎构建。完整参数、计时定义和验证结果见 [2026-12-09 使用说明](../../../docs/update_summary/2026-12-09-branch-audit-and-debug-switch.md)。
+自动编译、签名、上传和运行，明确输出引擎编译耗时、TTFT、输入提交到请求完成的 E2E 耗时以及生成文本。默认一个短请求、最多 24 token；`-EnableDebug` 打开编译宏与 trace/内存采样，`-Suite dialogue` 跑历史 16 请求矩阵，`-CleanBuild` 测全量引擎构建。Gemma 使用同一入口，只改成 `-Model gemma`。完整参数见 [统一采集说明](../profiling/README.md)，计时定义和验证结果见 [2026-12-09 使用说明](../../../docs/update_summary/2026-12-09-branch-audit-and-debug-switch.md)。
 
 以下运行包和转换步骤保留其历史版本背景；新的源码启动脚本默认关闭 debug，`run_short.sh --debug` 等需要使用 `CANN_LM_DEBUG=ON` 重新构建的引擎库。
 

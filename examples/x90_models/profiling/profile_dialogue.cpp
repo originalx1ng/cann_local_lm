@@ -1,4 +1,5 @@
 #include "api/c/c_api.h"
+#include "model_profile.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -25,21 +26,18 @@ static std::string read(const std::string& path) {
     while (!text.empty() && (text.back() == '\n' || text.back() == '\r')) text.pop_back();
     return text;
 }
-static std::string user_turn(const std::string& text) {
-    return "<|im_start|>user\n" + text + "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
-}
-static std::string followup(const std::string& prompt, const std::string& answer, const std::string& question) {
-    std::string history = prompt + answer;
-    const std::string end = "<|im_end|>";
-    if (history.size() < end.size() || history.compare(history.size()-end.size(), end.size(), end) != 0)
-        history += end;
-    return history + "\n" + user_turn(question);
-}
-
 int main(int argc, char** argv) {
-    if (argc != 3 && argc != 4) { std::fprintf(stderr, "Usage: profile-dialogue PREFIX MAX_TOKENS [smoke|dialogue]\n"); return 2; }
+    if (argc != 5) { std::fprintf(stderr, "Usage: profile-dialogue PREFIX MAX_TOKENS smoke|dialogue MODEL_PROFILE.json\n"); return 2; }
     const std::string prefix = argv[1];
-    const std::string suite = argc == 4 ? argv[3] : "dialogue";
+    const std::string suite = argv[3];
+    ModelProfile profile;
+    try { profile = ModelProfile::Load(argv[4]); }
+    catch (const std::exception& error) {
+        std::fprintf(stderr, "Invalid model profile: %s\n", error.what());
+        return 2;
+    }
+    std::vector<const char*> stops;
+    for (const auto& stop : profile.stop_strings) stops.push_back(stop.c_str());
     if (suite != "smoke" && suite != "dialogue") return 2;
     const int max_tokens = std::atoi(argv[2]);
     if (max_tokens < 1 || max_tokens > 128) return 2;
@@ -67,8 +65,9 @@ int main(int argc, char** argv) {
     model.decode_omc_path = "e2e/decode/decode.omc";
     model.prefill_weight = "e2e/prefill/weight";
     model.decode_weight = "e2e/decode/weight";
-    model.meta_json_path = "e2e/runtime_model.json";
-    CANN_LMEngine_EngineOptions options{64, 1, 0, "Qwen", "e2e/tokenizer.json"};
+    const std::string meta_path = "e2e/" + profile.meta_json;
+    model.meta_json_path = meta_path.c_str();
+    CANN_LMEngine_EngineOptions options{64, 1, 0, profile.tokenizer_type.c_str(), "e2e/tokenizer.json"};
     CANN_LMEngine_Executor* engine = nullptr;
     marker("model.load.begin");
     auto status = CANN_LMEngine_ExecutorCreate(&model, &options, &engine);
@@ -105,9 +104,8 @@ int main(int argc, char** argv) {
         CANN_LMEngine_SamplingParams sampling{};
         sampling.temperature = 1; sampling.top_k = 1; sampling.top_p = 1;
         sampling.repetition_penalty = 1; sampling.seed = 99;
-        const char* stops[] = {"<|im_end|>", "<|endoftext|>"};
         CANN_LMEngine_RequestOptions request{};
-        request.max_tokens = max_tokens; request.stop_strings = stops; request.stop_strings_count = 2;
+        request.max_tokens = max_tokens; request.stop_strings = stops.data(); request.stop_strings_count = stops.size();
         std::vector<Token> captured;
         captured.reserve(max_tokens+1);
         CANN_LMEngine_Request* handle = nullptr;
@@ -150,26 +148,26 @@ int main(int argc, char** argv) {
     if (suite == "smoke") {
         const auto prompt = read("short-initial.txt");
         std::string answer;
-        ok = !prompt.empty() && run("short_single", 0, user_turn(prompt), true, &answer);
+        ok = !prompt.empty() && run("short_single", 0, profile.UserTurn(prompt), true, &answer);
     } else for (const std::string kind : {"short", "long"}) {
         const auto initial = read(kind + "-initial.txt");
         const auto next = read(kind + "-followup.txt");
         const auto summary = read(kind + "-summary.txt");
         const auto compressed_question = read(kind + "-compressed-question.txt");
         if (initial.empty() || next.empty() || summary.empty() || compressed_question.empty()) { ok=false; break; }
-        const std::string first_prompt = user_turn(initial);
+        const std::string first_prompt = profile.UserTurn(initial);
         std::string answer;
         for (int repeat=0; repeat<2 && ok; ++repeat)
             ok = run(kind + "_single", repeat, first_prompt, true, &answer);
         for (int repeat=0; repeat<2 && ok; ++repeat) {
             ok = run(kind + "_dialogue_r1", repeat, first_prompt, true, &answer);
             if (!ok) break;
-            const std::string second_prompt = followup(first_prompt, answer, next);
+            const std::string second_prompt = profile.Followup(first_prompt, answer, next);
             ok = run(kind + "_dialogue_r2", repeat, second_prompt, false, &answer);
             if (!ok) break;
             // Explicit application compaction policy: replace transcript with a
             // prewritten factual summary and discard the old Context/KV cache.
-            ok = run(kind + "_dialogue_r3", repeat, user_turn(summary + "\n\n" + compressed_question), true, &answer);
+            ok = run(kind + "_dialogue_r3", repeat, profile.UserTurn(summary + "\n\n" + compressed_question), true, &answer);
         }
         if (!ok) break;
     }
