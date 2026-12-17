@@ -1,0 +1,51 @@
+X90 模型性能、Trace 与内存采集
+
+用法：
+  .\run_profile.ps1 -Model <gemma|qwen3.5> [选项]
+  .\run_profile.ps1 --help
+  .\run_profile.ps1 -h
+
+常用示例：
+  # 检查依赖路径，不编译、不操作设备
+  .\run_profile.ps1 -Model gemma -CheckOnly
+
+  # Gemma 单次短请求，采集 Trace 和内存
+  .\run_profile.ps1 -Model gemma -EnableDebug
+
+  # Qwen 完整 16 请求矩阵，内存采样间隔 250 ms
+  .\run_profile.ps1 -Model qwen3.5 -EnableDebug -Suite dialogue -IntervalMs 250
+
+  # 只编译、签名，不操作设备
+  .\run_profile.ps1 -Model gemma -EnableDebug -BuildOnly
+
+运行选项：
+  -Model <gemma|qwen3.5>      实际运行或依赖检查时必选；查看帮助无需指定
+  -EnableDebug               开启引擎 Trace 与 PSS / DMA-BUF 内存采样
+                             默认关闭（debug=0），不采集上述诊断数据
+  -Suite <smoke|dialogue>     smoke：1 个短请求（默认）；dialogue：16 请求矩阵
+  -MaxTokens <1..128>         每次请求最多生成的 token 数，默认 24
+  -IntervalMs <250|500|1000>  debug 内存采样周期（ms），默认 250
+  -CleanBuild                清理构建目标后全量重编；默认增量构建
+  -BuildOnly                 只编译和签名，不操作设备
+  -CheckOnly                 只检查依赖并打印配置，不创建结果目录
+  -Target <设备ID>           指定 HDC 设备，多台设备连接时使用
+  -DeviceModelDir <设备目录> 覆盖模型部署根目录；默认见 profiling/models.json
+  -ResultsRoot <目录>        结果保存到 <目录>/<模型>/<任务>
+  --help / -h / -Help        显示本帮助，不检查依赖、不编译、不操作设备
+
+工具路径选项：
+  -WorkspaceRoot <目录>      工作区根目录，默认是 cann_local_lm 仓库的父目录
+  -SdkNative <目录>          Native SDK 的 native 子目录（含 llvm、build 等）
+  -Java <java.exe>           Java 可执行文件
+  -SignerJar <文件>          binary-sign-tool.jar 的路径
+  -Python <python.exe>       Python 可执行文件
+  -Hdc <hdc.exe>             HDC 可执行文件
+
+默认结果目录（相对 examples/x90_models）：
+  gemma4/output/trace/<任务>/
+  qwen3_5/output/trace/<任务>/
+
+本机 SDK / Java 路径可保存到 tools/local/profile-tools.json。
+命令行工具路径优先于环境变量与本机配置；完整查找顺序见 tools/README.md。
+设备采集需连接并解锁设备、HiShell 可用，模型图和权重需预先部署。
+完整参数、场景和计时口径见 profiling/README.md。

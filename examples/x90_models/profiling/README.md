@@ -4,6 +4,13 @@ Gemma 和 Qwen3.5 共用同一个入口、编译程序、设备 runner、采样�
 
 ## 一键运行
 
+查看帮助无需指定模型，也不检查依赖、不编译或操作设备：
+
+```powershell
+.\examples\x90_models\run_profile.ps1 --help
+.\examples\x90_models\run_profile.ps1 -h
+```
+
 在仓库根目录的 PowerShell 中执行，设备需已连接并解锁、HiShell 可用：
 
 ```powershell
@@ -20,7 +27,8 @@ Gemma 和 Qwen3.5 共用同一个入口、编译程序、设备 runner、采样�
 
 | 参数 | 两个模型的共同含义 |
 |---|---|
-| `-Model gemma` / `-Model qwen3.5` | 必选，明确选择模型 |
+| `--help` / `-h` / `-Help` | 显示全部参数、默认值和常用示例，无需指定模型 |
+| `-Model gemma` / `-Model qwen3.5` | 实际运行或依赖检查时必选，明确选择模型 |
 | `-EnableDebug` | 编译 `CANN_LM_DEBUG=1`，开启引擎 trace 和 PSS/DMA-BUF 采样；不加则为 0，无新增诊断采集 |
 | `-Suite smoke` / `-Suite dialogue` | 1 个短请求 / 历史 16 请求矩阵；默认 `smoke` |
 | `-MaxTokens 24` | 每次请求生成上限，默认 24，范围 1–128 |
@@ -33,6 +41,10 @@ Gemma 和 Qwen3.5 共用同一个入口、编译程序、设备 runner、采样�
 | `-Target <设备ID>` | 连接多台设备时指定目标 |
 
 还可用 `-WorkspaceRoot`、`-SdkNative`、`-Java`、`-SignerJar`、`-Python`、`-Hdc` 指定工具路径，准备步骤见 [公共依赖](../tools/README.md)。签名 JAR 默认位于 `tools/local/binary-sign-tool.jar`。模型图和权重需要预先部署，不在每次 trace 采集时重新转换。默认设备目录沿用既有部署；HiShell 输入辅助程序要求设备路径不含空格或引号。
+
+本机 SDK / Java 安装在其他位置时，可写入 `tools/local/profile-tools.json`，配置格式和优先级见上述公共依赖说明。入口同时兼容工作区 `build-client/sdk/native`；先用 `-CheckOnly` 验证路径。
+
+构建支持 Windows PowerShell 5.1 和 PowerShell 7。CMake、编译器、签名工具的 stdout / stderr 合并保存为 UTF-8 日志；stderr 中的警告不会单独触发失败，非零退出码仍会终止构建，并提示退出码及对应日志路径。
 
 ## 统一结果目录
 

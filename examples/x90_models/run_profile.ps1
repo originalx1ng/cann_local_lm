@@ -1,5 +1,9 @@
+[CmdletBinding(DefaultParameterSetName='Run', PositionalBinding=$false)]
 param(
-    [Parameter(Mandatory=$true)][ValidateSet('gemma', 'qwen3.5')][string]$Model,
+    [Parameter(Mandatory=$true, ParameterSetName='Run')]
+    [Parameter(ParameterSetName='Help')]
+    [Parameter(ParameterSetName='LongHelp')]
+    [ValidateSet('gemma', 'qwen3.5')][string]$Model,
     [switch]$EnableDebug,
     [switch]$CleanBuild,
     [ValidateSet('smoke', 'dialogue')][string]$Suite = 'smoke',
@@ -15,15 +19,37 @@ param(
     [string]$Python,
     [string]$Hdc,
     [switch]$BuildOnly,
-    [switch]$CheckOnly
+    [switch]$CheckOnly,
+    [Parameter(Mandatory=$true, ParameterSetName='Help')]
+    [Alias('h')][switch]$Help,
+    # PowerShell treats --help as a positional token rather than a switch.
+    [Parameter(Mandatory=$true, ParameterSetName='LongHelp', Position=0)]
+    [ValidateSet('--help')][string]$LongHelp
 )
+if ($PSCmdlet.ParameterSetName -in @('Help', 'LongHelp')) {
+    # Read UTF-8 explicitly so Chinese help also works in Windows PowerShell 5.1.
+    Get-Content -LiteralPath (Join-Path $PSScriptRoot 'profiling/help.txt') -Raw -Encoding UTF8
+    return
+}
 $ErrorActionPreference = 'Stop'
 $Model = $Model.ToLowerInvariant()
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 if (!$WorkspaceRoot) { $WorkspaceRoot = Split-Path $repo -Parent }
+# Machine-specific paths stay in the ignored tools/local directory. Explicit
+# command-line arguments and environment variables continue to take precedence.
+$localToolsFile = Join-Path $PSScriptRoot 'tools/local/profile-tools.json'
+$localTools = if (Test-Path -LiteralPath $localToolsFile -PathType Leaf) {
+    Get-Content -LiteralPath $localToolsFile -Raw -Encoding UTF8 | ConvertFrom-Json
+} else { @{} }
+function Resolve-LocalToolPath([string]$ToolPath) {
+    if ([IO.Path]::IsPathRooted($ToolPath)) { return $ToolPath }
+    return [IO.Path]::GetFullPath((Join-Path (Split-Path $localToolsFile -Parent) $ToolPath))
+}
 if (!$SdkNative) {
     $SdkNative = if ($env:CANN_LM_SDK_NATIVE) { $env:CANN_LM_SDK_NATIVE }
+                 elseif ($localTools.sdk_native) { Resolve-LocalToolPath $localTools.sdk_native }
                  elseif (Test-Path -LiteralPath "$WorkspaceRoot/sdk/native") { "$WorkspaceRoot/sdk/native" }
+                 elseif (Test-Path -LiteralPath "$WorkspaceRoot/build-client/sdk/native") { "$WorkspaceRoot/build-client/sdk/native" }
                  else { Join-Path $PSScriptRoot 'tools/local/sdk/native' }
 }
 if (!$SignerJar) { $SignerJar = Join-Path $PSScriptRoot 'tools/local/binary-sign-tool.jar' }
@@ -38,6 +64,7 @@ if (!$Hdc) {
 if (!$Java) {
     $tool = Get-Command java -ErrorAction SilentlyContinue
     $Java = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin/java.exe' }
+            elseif ($localTools.java) { Resolve-LocalToolPath $localTools.java }
             elseif ($tool) { $tool.Source }
             else { Join-Path $PSScriptRoot 'tools/local/jdk/bin/java.exe' }
 }
