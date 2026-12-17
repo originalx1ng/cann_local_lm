@@ -1,0 +1,232 @@
+[
+  {
+    "repo": "QuantStack/Wan2.2-T2V-A14B-GGUF",
+    "revision": "73eafba53a1a8f29254e4c77f92e74ea27d7cd6f",
+    "local": "wan/Wan2.2-T2V-A14B-HighNoise-Q4_0.gguf",
+    "bytes": 8556458496,
+    "sha256": "3bf215a4b67bf19cab96ecdaa1cf0cc8f66143e33e2b6bbab038e3ab0e48b89a",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/QuantStack/Wan2.2-T2V-A14B-GGUF/repo?Revision=master&FilePath=HighNoise%2FWan2.2-T2V-A14B-HighNoise-Q4_0.gguf",
+      "https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/HighNoise/Wan2.2-T2V-A14B-HighNoise-Q4_0.gguf?download=true",
+      "https://hf-mirror.com/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/HighNoise/Wan2.2-T2V-A14B-HighNoise-Q4_0.gguf?download=true"
+    ]
+  },
+  {
+    "repo": "QuantStack/Wan2.2-T2V-A14B-GGUF",
+    "revision": "73eafba53a1a8f29254e4c77f92e74ea27d7cd6f",
+    "local": "wan/Wan2.2-T2V-A14B-LowNoise-Q4_0.gguf",
+    "bytes": 8556458496,
+    "sha256": "892a353ea21c6d8a55ab558e2f5cc72cc4ab360485b9f328c3bc780aac2d38c1",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/QuantStack/Wan2.2-T2V-A14B-GGUF/repo?Revision=master&FilePath=LowNoise%2FWan2.2-T2V-A14B-LowNoise-Q4_0.gguf",
+      "https://huggingface.co/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_0.gguf?download=true",
+      "https://hf-mirror.com/QuantStack/Wan2.2-T2V-A14B-GGUF/resolve/73eafba53a1a8f29254e4c77f92e74ea27d7cd6f/LowNoise/Wan2.2-T2V-A14B-LowNoise-Q4_0.gguf?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/model_index.json",
+    "bytes": 498,
+    "algorithm": "git-sha1",
+    "digest": "f622781c91d39ea85a7a2c4e9f3e3652e6a467d8",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=model_index.json",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/model_index.json?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/model_index.json?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/scheduler/scheduler_config.json",
+    "bytes": 820,
+    "algorithm": "git-sha1",
+    "digest": "b5c4eaa781a10db1471bba005afeb90ce0391df5",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=scheduler%2Fscheduler_config.json",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/scheduler/scheduler_config.json?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/scheduler/scheduler_config.json?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/text_encoder/config.json",
+    "bytes": 855,
+    "algorithm": "git-sha1",
+    "digest": "ab4a73bce055c6e32e66133032dcb3adfb26ee8d",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=text_encoder%2Fconfig.json",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/text_encoder/config.json?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/text_encoder/config.json?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/text_encoder/model-00001-of-00003.safetensors",
+    "bytes": 4935812536,
+    "algorithm": "sha256",
+    "digest": "a8e861969c7433e707cc5a74065d795d36cca07ec96eb6763eb4083df7248f58",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=text_encoder%2Fmodel-00001-of-00003.safetensors",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/text_encoder/model-00001-of-00003.safetensors?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/text_encoder/model-00001-of-00003.safetensors?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/text_encoder/model-00002-of-00003.safetensors",
+    "bytes": 4983103192,
+    "algorithm": "sha256",
+    "digest": "d57d948ece4837d850b7a859a4415121d57cacf8b9ee1d4db200c67f592902d7",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=text_encoder%2Fmodel-00002-of-00003.safetensors",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/text_encoder/model-00002-of-00003.safetensors?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/text_encoder/model-00002-of-00003.safetensors?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/text_encoder/model-00003-of-00003.safetensors",
+    "bytes": 1442935480,
+    "algorithm": "sha256",
+    "digest": "0da9ee284e21d1406df708788db1d502d95d75f69faa25cd26151bf8829b7c5f",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=text_encoder%2Fmodel-00003-of-00003.safetensors",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/text_encoder/model-00003-of-00003.safetensors?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/text_encoder/model-00003-of-00003.safetensors?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/text_encoder/model.safetensors.index.json",
+    "bytes": 22476,
+    "algorithm": "git-sha1",
+    "digest": "f3d3d4da90eb33e14c92d88ea346370fa3c0b5b2",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=text_encoder%2Fmodel.safetensors.index.json",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/text_encoder/model.safetensors.index.json?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/text_encoder/model.safetensors.index.json?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/tokenizer/special_tokens_map.json",
+    "bytes": 7079,
+    "algorithm": "git-sha1",
+    "digest": "2ed25bf989a28d20b5d4b5822fbc24666d12a6f7",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=tokenizer%2Fspecial_tokens_map.json",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/tokenizer/special_tokens_map.json?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/tokenizer/special_tokens_map.json?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/tokenizer/spiece.model",
+    "bytes": 4548313,
+    "algorithm": "sha256",
+    "digest": "e3909a67b780650b35cf529ac782ad2b6b26e6d1f849d3fbb6a872905f452458",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=tokenizer%2Fspiece.model",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/tokenizer/spiece.model?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/tokenizer/spiece.model?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/tokenizer/tokenizer.json",
+    "bytes": 16837459,
+    "algorithm": "sha256",
+    "digest": "20a46ac256746594ed7e1e3ef733b83fbc5a6f0922aa7480eda961743de080ef",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=tokenizer%2Ftokenizer.json",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/tokenizer/tokenizer.json?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/tokenizer/tokenizer.json?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/tokenizer/tokenizer_config.json",
+    "bytes": 61758,
+    "algorithm": "git-sha1",
+    "digest": "09d434f9457238f697f4c208aab47f58caa15bfe",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=tokenizer%2Ftokenizer_config.json",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/tokenizer/tokenizer_config.json?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/tokenizer/tokenizer_config.json?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/transformer/config.json",
+    "bytes": 495,
+    "algorithm": "git-sha1",
+    "digest": "7f44f6167861ec54586f0b9fd7a336de2c4726af",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=transformer%2Fconfig.json",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/transformer/config.json?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/transformer/config.json?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/transformer_2/config.json",
+    "bytes": 495,
+    "algorithm": "git-sha1",
+    "digest": "7f44f6167861ec54586f0b9fd7a336de2c4726af",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=transformer_2%2Fconfig.json",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/transformer_2/config.json?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/transformer_2/config.json?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/vae/config.json",
+    "bytes": 724,
+    "algorithm": "git-sha1",
+    "digest": "c190b2929391232ec2f6e493dfe93542927e74ea",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=vae%2Fconfig.json",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/vae/config.json?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/vae/config.json?download=true"
+    ]
+  },
+  {
+    "repo": "Wan-AI/Wan2.2-T2V-A14B-Diffusers",
+    "revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+    "local": "wan-reference/vae/diffusion_pytorch_model.safetensors",
+    "bytes": 507591892,
+    "algorithm": "sha256",
+    "digest": "d6e524b3fffede1787a74e81b30976dce5400c4439ba64222168e607ed19e793",
+    "urls": [
+      "https://www.modelscope.cn/api/v1/models/Wan-AI/Wan2.2-T2V-A14B-Diffusers/repo?Revision=master&FilePath=vae%2Fdiffusion_pytorch_model.safetensors",
+      "https://hf-mirror.com/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/vae/diffusion_pytorch_model.safetensors?download=true",
+      "https://huggingface.co/Wan-AI/Wan2.2-T2V-A14B-Diffusers/resolve/5be7df9619b54f4e2667b2755bc6a756675b5cd7/vae/diffusion_pytorch_model.safetensors?download=true"
+    ]
+  },
+  {
+    "repo": "moonbox-dev/HiDream-O1-Image-GGUF",
+    "revision": "4e73bb62624f36ea8893e514b8982f02bcc82c6f",
+    "local": "hidream/hidream-o1-image-Q4_K_M.gguf",
+    "bytes": 5526538080,
+    "sha256": "fdeddf33607b3ae40f49a0df27972e983df0be8b7055edd4bd993ca63a541c01",
+    "urls": [
+      "https://huggingface.co/moonbox-dev/HiDream-O1-Image-GGUF/resolve/4e73bb62624f36ea8893e514b8982f02bcc82c6f/hidream-o1-image-Q4_K_M.gguf?download=true",
+      "https://hf-mirror.com/moonbox-dev/HiDream-O1-Image-GGUF/resolve/4e73bb62624f36ea8893e514b8982f02bcc82c6f/hidream-o1-image-Q4_K_M.gguf?download=true"
+    ]
+  }
+]

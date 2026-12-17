@@ -1,0 +1,8 @@
+{
+  "source_package": "AIPC推理基准与InFlash摸测_同事交接包(1)",
+  "text_dataset_sha256": "fe8f84cf895d5ba1b3efe981e73c1a496d13a75351164ce170b3a7c5f41c1b7d",
+  "media_status": "archived; execution unsupported by current text runner",
+  "weights_included": false,
+  "runtime_included": false,
+  "copied_files": 14
+}

@@ -1,0 +1,12 @@
+# Keep the original bytes of the files pinned in assets.sha256.
+dataset/text/** -text
+dataset/media/** -text
+references/upstream-* -text
+
+# These upstream files use CRLF, patch context spaces and a final blank line.
+dataset/media/manifests/*.json whitespace=cr-at-eol
+dataset/media/hidream/token-trace.patch whitespace=-blank-at-eol
+dataset/media/wan22/inference_config.yaml whitespace=-blank-at-eof
+
+# The device runner is executed by /bin/sh.
+*.sh text eol=lf

@@ -1,0 +1,22 @@
+{
+  "gemma": {
+    "label": "Gemma4 E2B",
+    "device_model_dir": "/storage/media/100/local/files/Docs/Documents/Gemma4-CANN-X90",
+    "model_subdir": "e2e",
+    "meta_json": "model.json",
+    "tokenizer_type": "BPE",
+    "hf_dir": "examples/x90_models/gemma4/output/hf",
+    "runtime_meta": "examples/x90_models/gemma4/output/runtime/model.json",
+    "stop_strings": ["<turn|>", "<eos>"]
+  },
+  "qwen3.5": {
+    "label": "Qwen3.5-0.8B",
+    "device_model_dir": "/storage/media/100/local/files/Docs/Documents/Qwen35-CANN-X90-Native-20261130",
+    "model_subdir": ".",
+    "meta_json": "runtime_model.json",
+    "tokenizer_type": "Qwen",
+    "hf_dir": "examples/x90_models/qwen3_5/output/hf",
+    "runtime_meta": "examples/x90_models/qwen3_5/output/runtime-native-v6-20261201/runtime_model.json",
+    "stop_strings": ["<|im_end|>", "<|endoftext|>"]
+  }
+}

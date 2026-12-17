@@ -1,0 +1,26 @@
+{
+  "model_revision": "5be7df9619b54f4e2667b2755bc6a756675b5cd7",
+  "prompt_index": 0,
+  "prompt": "a person swimming in ocean",
+  "reference_sha256": {
+    "vbench_prompts.txt": "88e27855fb8ebeebcaa3835d1a462751f8b6b9d5c499a7216d0dee5bc3ed3aff",
+    "fixed_latent.pt": "55b16771aff295da3978aef8075bfbe2d5d8b2d5eeaa36bd65cb73dc54e33e6f",
+    "inference_config.yaml": "3a6d906ca1670fe7876dd0d4187aae8020df594726807e915d7e393f1fd57917"
+  },
+  "config": {
+    "height": 720,
+    "width": 1280,
+    "num_frames": 81,
+    "fps": 16,
+    "sample_steps": 20,
+    "seed": 42,
+    "guidance_scale": 4.0,
+    "guidance_scale_2": 3.0,
+    "boundary_ratio": 0.875,
+    "negative_prompt": "vivid colors, overexposed, static, blurry details, subtitles, style,\nwork of art, painting, picture, still, overall grayish, worst quality,\nlow quality, JPEG artifacts, ugly, deformed, extra fingers, poorly drawn hands,\npoorly drawn face, deformed, disfigured, deformed limbs, fused fingers,\nstatic image, cluttered background, three legs, many people in the background,\nwalking backwards\n"
+  },
+  "scheduler": "UniPCMultistepScheduler",
+  "flow_shift": 3.0,
+  "text_encoder_dtype": "torch.bfloat16",
+  "vae_dtype": "torch.float32"
+}

@@ -1,0 +1,18 @@
+{
+  "source": "https://hf-mirror.com",
+  "repo": "moonbox-dev/HiDream-O1-Image-GGUF",
+  "revision": "4e73bb62624f36ea8893e514b8982f02bcc82c6f",
+  "modelscope": null,
+  "files": [
+    {
+      "rfilename": "hidream-o1-image-Q4_K_M.gguf",
+      "blobId": "3d175d14eebb7766de412c48bbdc10897de1138e",
+      "size": 5526538080,
+      "lfs": {
+        "sha256": "fdeddf33607b3ae40f49a0df27972e983df0be8b7055edd4bd993ca63a541c01",
+        "size": 5526538080,
+        "pointerSize": 135
+      }
+    }
+  ]
+}
