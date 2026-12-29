@@ -20,49 +20,22 @@
 #include <graph/attr_value.h>
 #include <graph/graph.h>
 #include <graph/tensor.h>
-#include <graph/utils/type_utils.h>
 #include <nlohmann/json.hpp>
 
-#include "common/base64.h"
 #include "common/epair_archive_constants.h"
-#include "common/json_parse_utils.h"
 #include "common/logging/assert_macros.h"
 #include "common/logging/logging.h"
 #include "common/memory_utils.h"
 #include "common/pt2_type_constants.h"
 #include "backend/graph_build_utils.h"
 #include "backend/host_cpu_capability.h"
+#include "backend/model_info.h"
 #include "backend/plan_converter_node.h"
 #include "backend/plan_fallback_node.h"
 #include "fallback_codegen/fallback_codegen.h"
 
 namespace td {
 namespace {
-
-std::vector<std::pair<int64_t, int64_t>> BuildShapeRange(const ParsedTensorMeta &meta, const ParsedModel &model) {
-  std::vector<std::pair<int64_t, int64_t>> shape_range;
-  shape_range.reserve(meta.sizes.size());
-  for (size_t i = 0; i < meta.sizes.size(); ++i) {
-    if (i < meta.dynamic_dim_symbols.size() && !meta.dynamic_dim_symbols[i].empty()) {
-      const std::string &symbol = meta.dynamic_dim_symbols[i];
-      const auto *range = model.FindRangeConstraint(symbol);
-      if (range != nullptr) {
-        shape_range.push_back(*range);
-        TDLOGI("BuildShapeRange: dim %zu is dynamic, symbol=%s, range=[%ld, %ld]", i, symbol.c_str(),
-               static_cast<long>(range->first), static_cast<long>(range->second));
-      } else {
-        shape_range.push_back({0, -1});
-        TDLOGW(
-            "BuildShapeRange: dim %zu is dynamic but no range constraint found for symbol=%s, "
-            "using default [0, -1]",
-            i, symbol.c_str());
-      }
-    } else {
-      shape_range.push_back({meta.sizes[i], meta.sizes[i]});
-    }
-  }
-  return shape_range;
-}
 
 Status PrepareTensorInput(GraphBuildContext &ctx, const ParsedModel &model, const std::string &input_name,
                           int64_t &user_input_index, const td::AtenTensorDescMapper &mapper) {
@@ -94,6 +67,9 @@ Status PrepareTensorInput(GraphBuildContext &ctx, const ParsedModel &model, cons
   int32_t output_index = 0;
   TD_CHK_STATUS(LookupOutputIndex(*data_node, "y", output_index, input_name));
   TD_CHK_STATUS(ctx.registry.RegisterPlaceholderSource(input_name, {*data_node, output_index}));
+  if (ctx.signature != nullptr) {
+    ctx.signature->AddInput(input_name, desc_info.dtype, meta->sizes, shape_range);
+  }
   TDLOGI("PrepareTensorInput: created Data node for %s", input_name.c_str());
   return SUCCESS;
 }
@@ -155,6 +131,9 @@ Status PrepareSymInput(GraphBuildContext &ctx, const ParsedModel &model, const s
   int32_t output_index = 0;
   TD_CHK_STATUS(LookupOutputIndex(*data_node, "y", output_index, input_name));
   TD_CHK_STATUS(ctx.registry.RegisterPlaceholderSource(input_name, {*data_node, output_index}));
+  if (ctx.signature != nullptr) {
+    ctx.signature->AddInput(input_name, dtype, {}, {});
+  }
   TDLOGI("PrepareSymInput: created Data node for %s (dtype=%d, placement=Host)", input_name.c_str(),
          static_cast<int>(dtype));
   return SUCCESS;
@@ -242,116 +221,27 @@ Status PrepareWeightInput(GraphBuildContext &ctx, const GeWeightLoader &loader, 
   return SUCCESS;
 }
 
-void NormalizeDescDefaults(ge::GNode &gnode) {
-  for (size_t i = 0; i < gnode.GetInputsSize(); ++i) {
-    ge::TensorDesc desc;
-    if (gnode.GetInputDesc(static_cast<int32_t>(i), desc) != ge::GRAPH_SUCCESS) {
-      continue;
-    }
-    desc.SetFormat(ge::FORMAT_ND);
-    if (desc.GetDataType() == ge::DT_UNDEFINED) {
-      desc.SetDataType(ge::DT_FLOAT);
-    }
-    gnode.UpdateInputDesc(static_cast<int32_t>(i), desc);
+bool PrepareFallbackOps(const std::string &graph_json) {
+  const char *enabled = std::getenv("TORCH_DELEGATE_ENABLE_FALLBACK_CODEGEN");
+  if (enabled != nullptr && std::string(enabled) != "1") {
+    TDLOGI("GeGraphBuilder: fallback codegen disabled");
+    return true;
   }
-  for (size_t i = 0; i < gnode.GetOutputsSize(); ++i) {
-    ge::TensorDesc desc;
-    if (gnode.GetOutputDesc(static_cast<int32_t>(i), desc) != ge::GRAPH_SUCCESS) {
-      continue;
-    }
-    desc.SetFormat(ge::FORMAT_ND);
-    if (desc.GetDataType() == ge::DT_UNDEFINED) {
-      desc.SetDataType(ge::DT_FLOAT);
-    }
-    gnode.UpdateOutputDesc(static_cast<int32_t>(i), desc);
-  }
-}
-
-bool ParseLayoutInfo(const OrderedJson &attrs, const std::string &attr_name, std::vector<int64_t> &indices,
-                     std::vector<ge::AscendString> &formats) {
-  if (!attrs.is_object() || !attrs.contains(attr_name)) {
+  const auto result = torch_delegate::fallback::FallbackCodegen::GenerateFromModelJson(graph_json);
+  if (!result.success) {
+    TDLOGE("Fallback codegen failed: %s", result.error_message.c_str());
     return false;
   }
-  const auto &layout_info = attrs[attr_name];
-  if (!layout_info.is_object() || !layout_info.contains("list")) {
-    return false;
+  if (result.skipped) {
+    TDLOGI("GeGraphBuilder step: codegen skipped, %s", result.error_message.c_str());
+  } else {
+    TDLOGI("GeGraphBuilder step: codegen success, ops=%zu", result.generated_op_names.size());
   }
-  const auto &list = layout_info["list"];
-  indices.clear();
-  formats.clear();
-  if (list.contains("i") && list["i"].is_array()) {
-    for (const auto &item : list["i"]) {
-      const std::optional<int64_t> val = ParseJsonIntLike(item);
-      if (val.has_value()) {
-        indices.push_back(val.value());
-      }
-    }
-  }
-  if (list.contains("s") && list["s"].is_array()) {
-    for (const auto &item : list["s"]) {
-      if (!item.is_string()) {
-        continue;
-      }
-      std::string decoded;
-      if (td::internal::DecodeBase64ToString(item.get<std::string>(), decoded)) {
-        formats.emplace_back(decoded.c_str());
-      }
-    }
-  }
-  return !indices.empty() && !formats.empty();
+  return true;
 }
-
-using OpNameMap = std::unordered_map<std::string, const ParsedAscendIrOp *>;
-
-void ApplyLayoutInfo(ge::GNode &gnode, const OpNameMap &op_map) {
-  ge::AscendString node_name;
-  if (gnode.GetName(node_name) != ge::GRAPH_SUCCESS || node_name.GetString() == nullptr) {
-    return;
-  }
-  const auto it = op_map.find(node_name.GetString());
-  if (it == op_map.end() || it->second == nullptr) {
-    return;
-  }
-  const auto &op = *it->second;
-  std::vector<int64_t> in_indices;
-  std::vector<ge::AscendString> in_formats;
-  if (ParseLayoutInfo(op.attrs, "input_layout_info", in_indices, in_formats)) {
-    for (size_t k = 0; k < in_indices.size() && k < in_formats.size(); ++k) {
-      const int32_t idx = static_cast<int32_t>(in_indices[k]);
-      if (idx < 0 || static_cast<size_t>(idx) >= gnode.GetInputsSize()) {
-        TDLOGW("ApplyLayoutInfo: input index %d out of range %zu, node=%s", idx, gnode.GetInputsSize(),
-               op.name.c_str());
-        continue;
-      }
-      ge::TensorDesc desc;
-      if (gnode.GetInputDesc(idx, desc) == ge::GRAPH_SUCCESS) {
-        desc.SetFormat(ge::TypeUtils::AscendStringToFormat(in_formats[k]));
-        gnode.UpdateInputDesc(idx, desc);
-      }
-    }
-  }
-  std::vector<int64_t> out_indices;
-  std::vector<ge::AscendString> out_formats;
-  if (ParseLayoutInfo(op.attrs, "output_layout_info", out_indices, out_formats)) {
-    for (size_t k = 0; k < out_indices.size() && k < out_formats.size(); ++k) {
-      const int32_t idx = static_cast<int32_t>(out_indices[k]);
-      if (idx < 0 || static_cast<size_t>(idx) >= gnode.GetOutputsSize()) {
-        TDLOGW("ApplyLayoutInfo: output index %d out of range %zu, node=%s", idx, gnode.GetOutputsSize(),
-               op.name.c_str());
-        continue;
-      }
-      ge::TensorDesc desc;
-      if (gnode.GetOutputDesc(idx, desc) == ge::GRAPH_SUCCESS) {
-        desc.SetFormat(ge::TypeUtils::AscendStringToFormat(out_formats[k]));
-        gnode.UpdateOutputDesc(idx, desc);
-      }
-    }
-  }
-}
-
 }  // namespace
 
-GeGraphBuilder::GeGraphBuilder(const EpairArchive &archive, Status &init_status)
+GeGraphBuilder::GeGraphBuilder(const EpairArchive &archive, Status &init_status, FallbackMode fallback)
     : archive_(archive), ctx_("epair_graph") {
   TDLOGI("GeGraphBuilder enter: path=%s", archive.Path());
 
@@ -366,26 +256,8 @@ GeGraphBuilder::GeGraphBuilder(const EpairArchive &archive, Status &init_status)
   const std::string graph_json = graph_record.AsString();
   TDLOGI("GeGraphBuilder step: model json loaded, size=%zu", graph_json.size());
 
-  const char *enable_codegen_env = std::getenv("TORCH_DELEGATE_ENABLE_FALLBACK_CODEGEN");
-  bool enable_codegen = true;
-  if (enable_codegen_env != nullptr) {
-    enable_codegen = (std::string(enable_codegen_env) == "1");
-  }
-  TDLOGI("GeGraphBuilder config: TORCH_DELEGATE_ENABLE_FALLBACK_CODEGEN=%s, fallback codegen %s",
-         enable_codegen_env ? enable_codegen_env : "(not set, default enabled)",
-         enable_codegen ? "enabled" : "disabled");
-
-  if (enable_codegen) {
-    TDLOGI("GeGraphBuilder step: running fallback codegen");
-    auto codegen_result = torch_delegate::fallback::FallbackCodegen::GenerateFromModelJson(graph_json);
-    if (!codegen_result.success) {
-      TDLOGE("GeGraphBuilder failed: codegen error (see fallback codegen logs above for details)");
-      return;
-    } else if (codegen_result.skipped) {
-      TDLOGI("GeGraphBuilder step: codegen skipped, %s", codegen_result.error_message.c_str());
-    } else {
-      TDLOGI("GeGraphBuilder step: codegen success, ops=%zu", codegen_result.generated_op_names.size());
-    }
+  if (fallback == FallbackMode::kPrepare && !PrepareFallbackOps(graph_json)) {
+    return;
   }
 
   TDLOGI("GeGraphBuilder step: parsing model");
@@ -562,6 +434,28 @@ Status GeGraphBuilder::BindDeferredOutputs() {
   return SUCCESS;
 }
 
+void GeGraphBuilder::RecordOutput(const std::string &name) {
+  if (ctx_.signature == nullptr) {
+    return;
+  }
+  ge::DataType dtype = ge::DT_UNDEFINED;
+  if (const auto *meta = model_.FindTensorMeta(name)) {
+    (void)tensor_desc_mapper_.MapPt2Dtype(meta->dtype, name, dtype);
+    ctx_.signature->AddOutput(name, dtype, &meta->sizes);
+    return;
+  }
+  // 只有归档明确记录的符号值才是标量。缺少普通 Tensor 声明时保留未知状态。
+  if (model_.FindSymInt(name).has_value()) {
+    dtype = ge::DT_INT64;
+  } else if (model_.FindSymFloat(name).has_value()) {
+    dtype = ge::DT_FLOAT;
+  } else if (model_.FindSymBool(name).has_value()) {
+    dtype = ge::DT_BOOL;
+  }
+  const std::vector<int64_t> scalar;
+  ctx_.signature->AddOutput(name, dtype, dtype == ge::DT_UNDEFINED ? nullptr : &scalar);
+}
+
 Status GeGraphBuilder::FinalizeGraph() {
   TD_ASSERT_NOTNULL(ctx_.graph, "FinalizeGraph failed: graph is null");
   TDLOGI("FinalizeGraph enter: outputs=%zu", model_.GraphOutputs().size());
@@ -570,7 +464,8 @@ Status GeGraphBuilder::FinalizeGraph() {
   for (size_t index = 0; index < model_.GraphOutputs().size(); ++index) {
     TDLOGI("FinalizeGraph processing output: graph_output_index=%zu, tensor_name=%s", index,
            model_.GraphOutputs()[index].name.c_str());
-    const RegisteredValue *output = ctx_.registry.Resolve(model_.GraphOutputs()[index].name);
+    const auto &name = model_.GraphOutputs()[index].name;
+    const RegisteredValue *output = ctx_.registry.Resolve(name);
     if (output == nullptr) {
       TDLOGE("FinalizeGraph failed: graph output tensor not found, graph_output_index=%zu, tensor_name=%s", index,
              model_.GraphOutputs()[index].name.c_str());
@@ -580,6 +475,7 @@ Status GeGraphBuilder::FinalizeGraph() {
            index, model_.GraphOutputs()[index].name.c_str(), GetNodeNameForLog(output->producer).c_str(),
            output->output_index);
     outputs.push_back({output->producer, output->output_index});
+    RecordOutput(name);
   }
   if (ctx_.graph->SetOutputs(outputs) != ge::GRAPH_SUCCESS) {
     TDLOGE("FinalizeGraph failed: SetOutputs error, output_count=%zu", outputs.size());
@@ -593,17 +489,7 @@ Status GeGraphBuilder::NormalizeGraph() {
   TD_ASSERT_NOTNULL(ctx_.graph, "NormalizeGraph failed: graph is null");
   TDLOGI("NormalizeGraph enter");
 
-  OpNameMap op_map;
-  for (const auto &node : model_.Nodes()) {
-    if (!node.ascend_ir.has_value()) {
-      continue;
-    }
-    for (const auto &op : node.ascend_ir->ops) {
-      if (!op.name.empty()) {
-        op_map.emplace(op.name, &op);
-      }
-    }
-  }
+  const OpNameMap op_map = BuildAscendIrOpMap(model_);
 
   for (auto &gnode : ctx_.graph->GetAllNodes()) {
     ge::AscendString type;
@@ -620,7 +506,8 @@ Status GeGraphBuilder::NormalizeGraph() {
   return SUCCESS;
 }
 
-std::shared_ptr<ge::Graph> GeGraphBuilder::Build(std::vector<int64_t> *sym_user_indices) {
+std::shared_ptr<ge::Graph> GeGraphBuilder::Build(std::vector<int64_t> *sym_user_indices,
+                                                 detail::ModelSignature *signature) {
   TDLOGI("Build enter: path=%s", archive_.Path());
   TD_ASSERT_TRUE(initialized_, "Build failed: builder not initialized");
 
@@ -635,6 +522,7 @@ std::shared_ptr<ge::Graph> GeGraphBuilder::Build(std::vector<int64_t> *sym_user_
     (void)ReportCpuOwnership(model_);
   }
 
+  ctx_.signature = signature;
   TD_ASSERT_TRUE(PreparePlaceholders() == SUCCESS, "Build failed at PreparePlaceholders");
 
   TD_ASSERT_TRUE(PlanNodes() == SUCCESS, "Build failed at PlanNodes");

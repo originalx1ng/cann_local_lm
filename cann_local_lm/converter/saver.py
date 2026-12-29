@@ -15,7 +15,7 @@ from pathlib import Path
 
 import torch
 
-from cann_local_lm.converter import is_ascend_a3
+from cann_local_lm.converter import is_ascend_datacenter, is_ascend_edge
 
 from cann_local_lm.converter.loader import ModelArtifact
 from cann_local_lm.converter.export.epair_utils import (
@@ -157,7 +157,7 @@ def save_epair(
         artifact.model,
         kv_cache_max_len=kv_cache_max_len,
         batch=1,
-        static_attention=not is_ascend_a3(target_soc),
+        static_attention=not is_ascend_datacenter(target_soc),
     ).eval()
 
     num_layers = wrapper._num_layers()
@@ -214,7 +214,7 @@ def save_epair(
         save_weights=save_weights,
         max_file_size=max_file_size,
         host_side_weights=host_side_weights,
-        preserve_optional_slots=is_ascend_a3(target_soc),
+        preserve_optional_slots=is_ascend_datacenter(target_soc),
     )
 
     copy_tokenizer_files(artifact.tokenizer_files, output_dir)
@@ -229,7 +229,9 @@ def save_epair(
     _model_json = _gen_model_json(
         str(Path(artifact.hf_path) / "config.json"),
         num_layers=num_layers,
-        kv_cache_type="bf16" if is_ascend_a3(target_soc) else None,
+        kv_cache_type="bf16"
+        if (is_ascend_datacenter(target_soc) or is_ascend_edge(target_soc))
+        else None,
         seq_len=seq_len,
         kv_cache_max_len=kv_cache_max_len,
     )
@@ -287,7 +289,7 @@ def save_epair_prefill_decode(
         artifact.model,
         kv_cache_max_len=kv_cache_max_len,
         batch=1,
-        static_attention=not is_ascend_a3(target_soc),
+        static_attention=not is_ascend_datacenter(target_soc),
     ).eval()
 
     num_layers = wrapper._num_layers()
@@ -354,7 +356,7 @@ def save_epair_prefill_decode(
         save_weights=save_weights,
         max_file_size=max_file_size,
         host_side_weights=host_side_weights,
-        preserve_optional_slots=is_ascend_a3(target_soc),
+        preserve_optional_slots=is_ascend_datacenter(target_soc),
     )
 
     copy_tokenizer_files(artifact.tokenizer_files, output_dir)
@@ -369,7 +371,9 @@ def save_epair_prefill_decode(
     _model_json = _gen_model_json(
         str(Path(artifact.hf_path) / "config.json"),
         num_layers=num_layers,
-        kv_cache_type="bf16" if is_ascend_a3(target_soc) else None,
+        kv_cache_type="bf16"
+        if (is_ascend_datacenter(target_soc) or is_ascend_edge(target_soc))
+        else None,
         seq_len=seq_len,
         kv_cache_max_len=kv_cache_max_len,
     )

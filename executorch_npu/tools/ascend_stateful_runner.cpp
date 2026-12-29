@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cstring>
 #include <iomanip>
@@ -33,6 +34,7 @@
 #include <executorch/runtime/platform/runtime.h>
 
 #include "executorch_npu/state.h"
+#include "file_utils.h"
 #include "session_cases.h"
 #include "session_sampling.h"
 #include "session_timer.h"
@@ -58,17 +60,13 @@ int Fail(const std::string &message, Error error = Error::Ok) {
 }
 
 bool ReadFile(const std::string &path, std::vector<uint8_t> *data) {
-  std::ifstream stream(path, std::ios::binary | std::ios::ate);
-  if (!stream) {
+  std::string error;
+  const auto status = executorch_npu::ReadRegularFile(path, data, &error);
+  if (status != executorch_npu::FileReadStatus::kOk) {
+    std::cerr << "ReadFile: " << error << '\n';
     return false;
   }
-  const std::streamsize size = stream.tellg();
-  if (size < 0) {
-    return false;
-  }
-  stream.seekg(0);
-  data->resize(static_cast<size_t>(size));
-  return size == 0 || stream.read(reinterpret_cast<char *>(data->data()), size);
+  return true;
 }
 
 bool WriteFile(const std::filesystem::path &path, const void *data, size_t size) {
@@ -86,6 +84,9 @@ std::vector<executorch::aten::SizesType> TensorShape(const executorch::runtime::
 }
 
 bool ParseInt(const char *value, int *result) {
+  if (value == nullptr || value[0] == '\0' || std::isspace(static_cast<unsigned char>(value[0])) != 0) {
+    return false;
+  }
   try {
     size_t consumed = 0;
     const int parsed = std::stoi(value, &consumed);
@@ -114,10 +115,10 @@ bool ParseFloat(const char *value, float *result) {
 }
 
 bool ParseUint64(const char *value, uint64_t *result) {
+  if (value == nullptr || value[0] == '\0' || !std::isdigit(static_cast<unsigned char>(value[0]))) {
+    return false;
+  }
   try {
-    if (value[0] == '-') {
-      return false;
-    }
     size_t consumed = 0;
     const unsigned long long parsed = std::stoull(value, &consumed);
     if (value[consumed] != '\0') {
@@ -134,6 +135,14 @@ bool ParseShape(const char *value, std::vector<executorch::aten::SizesType> *sha
   std::stringstream stream(value);
   std::string dimension;
   while (std::getline(stream, dimension, ',')) {
+    if (dimension.empty()) {
+      return false;
+    }
+    for (unsigned char c : dimension) {
+      if (std::isdigit(c) == 0) {
+        return false;
+      }
+    }
     try {
       size_t consumed = 0;
       const long long parsed = std::stoll(dimension, &consumed);
@@ -371,10 +380,13 @@ struct LightEval {
       return false;
     double total = 0;
     for (double step : step_ms) total += step;
+    const size_t token_count = predictions.size();
+    const double ttft_ms = step_ms.empty() ? 0.0 : step_ms.front();
+    const double tpot_ms = token_count > 1 ? (total - ttft_ms) / static_cast<double>(token_count - 1) : 0.0;
     std::ofstream stream(stem.string() + ".json");
-    stream << std::setprecision(12) << "{\"trial\":" << index << ",\"output_tokens\":" << predictions.size()
-           << ",\"vocab_size\":" << logits.size() / predictions.size() << ",\"ttft_ms\":" << step_ms.front()
-           << ",\"tpot_ms\":" << (total - step_ms.front()) / (predictions.size() - 1) << ",\"total_ms\":" << total
+    stream << std::setprecision(12) << "{\"trial\":" << index << ",\"output_tokens\":" << token_count
+           << ",\"vocab_size\":" << (token_count == 0 ? 0 : logits.size() / token_count) << ",\"ttft_ms\":" << ttft_ms
+           << ",\"tpot_ms\":" << tpot_ms << ",\"total_ms\":" << total
            << ",\"throughput_tps\":" << predictions.size() * 1000.0 / total << ",\"wall_with_capture_ms\":" << wall_ms
            << ",\"predictions\":[";
     for (size_t i = 0; i < predictions.size(); ++i) stream << (i ? "," : "") << predictions[i];
@@ -1013,9 +1025,7 @@ int main(int argc, char **argv) {
   }
 
   int device_id = 0;
-  try {
-    device_id = std::stoi(argv[4]);
-  } catch (const std::exception &) {
+  if (!ParseInt(argv[4], &device_id)) {
     return Fail("device_id must be an integer");
   }
   const std::string method_name = argv[3];

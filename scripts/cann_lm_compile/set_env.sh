@@ -17,15 +17,15 @@
 # 前置: 先 source CANN set_env.sh (设 ASCEND_HOME_PATH)。
 #
 # 用法: source scripts/cann_lm_compile/set_env.sh
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/_env_common.sh" || return 1 2>/dev/null || exit 1   # 校验 ASCEND_HOME_PATH + 通用变量
+_CANN_LM_ENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "${_CANN_LM_ENV_DIR}/_env_common.sh" || return 1 2>/dev/null || exit 1   # 校验 ASCEND_HOME_PATH + 通用变量
 
 # ── converter 用 ──
 export TORCH_DELEGATE_HOME="${TORCH_DELEGATE_HOME}"
 # CONVERTER_PYTHON: 尊重外部预置 (whl 模式用户设自己 venv); 否则从 TORCH_DELEGATE_HOME/.venv 派生
 export CONVERTER_PYTHON="${CONVERTER_PYTHON:-${TORCH_DELEGATE_HOME}/.venv/bin/python}"
 export TORCH_DELEGATE_ENABLE_FALLBACK_CODEGEN=0
-export ASCEND_SLOG_PRINT_TO_STDOUT=1   # GE 详细日志 (定位 not registered 等)
+export ASCEND_SLOG_PRINT_TO_STDOUT="${ASCEND_SLOG_PRINT_TO_STDOUT:-0}"
 
 # ── compile 用 ──
 # 环境变量说明 (与发布包 set_env.sh 语义一致, 区别仅在插件目录取自源码树):
@@ -39,7 +39,7 @@ export ASCEND_SLOG_PRINT_TO_STDOUT=1   # GE 详细日志 (定位 not registered 
 #   ASCEND_CUSTOM_OPP_PATH    GE python 自定义算子插件目录 (op_cpu: Bitcast/TransData HostCpu)。
 #   ASCEND_GE_PY_PASS_PATH    GE python pass 插件目录 (op_pass: QbmX2TransDataPass)。
 #   后四项仅 SOC_VERSION 为 Kirin 系时自动设置。
-export SOC_VERSION="${SOC_VERSION:-Ascend910_9362}"
+export SOC_VERSION="${SOC_VERSION:-KirinX90}"
 export GE_FUSION_SWITCH_FILE="${GE_FUSION_SWITCH_FILE:-${PROJECT_ROOT}/cann_local_lm/converter/export/csrc/tools/fusion_autoub_off.cfg}"
 export GE_EXTERNAL_WEIGHT="${GE_EXTERNAL_WEIGHT:-2}"
 
@@ -64,26 +64,31 @@ case "$SOC_VERSION" in
         ;;
 esac
 
-# ── 统一 LD: 真 CANN lib64 优先 (liberror_manager 取 host 版, 避免 devlib/aarch64 device 版干扰;
+# ── 统一 LD: 真 CANN lib64 优先 (仅 ASCEND_HOME_PATH 存在时; PURE_PY 模式零 CANN 不加)
+#   liberror_manager 取 host 版, 避免 devlib/aarch64 device 版干扰;
 #   _torchair 闭包 libge_runner/libascendcl/libhccl/libruntime_common 均 NEEDED liberror_manager,
 #   不需 devlib 的 libascend_hal.so — 后者只被 libacl_dvpp_mpi/libascend_dump/libascend_trace 等 DVPP/dump/ml 库引用).
 #   cann set_env.sh 先设 devlib:lib64 (devlib 在前致 device 版 liberror_manager 被解析), 此处强制 lib64 到最前覆盖.
 #   无 stubs, 幂等 (重复 lib64 无害, 最前者优先). ──
-export LD_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64:${LD_LIBRARY_PATH:-}"
-
-# ── cann_local_lm 自定位 PYTHONPATH (反查 P1 venv site-packages; compile 不用 python, 无影响) ──
-_CANN_LM_SITE=""
-if [[ -x "${CONVERTER_PYTHON}" ]]; then
-    _CANN_LM_SITE=$("${CONVERTER_PYTHON}" -c "import sysconfig; print(sysconfig.get_path('purelib'))" 2>/dev/null)
-    if [[ -n "${_CANN_LM_SITE}" && -d "${_CANN_LM_SITE}/cann_local_lm" ]]; then
-        if [[ ":${PYTHONPATH:-}:" != *":${_CANN_LM_SITE}:"* ]]; then
-            export PYTHONPATH="${_CANN_LM_SITE}:${PYTHONPATH:-}"
-        fi
-    else
-        _CANN_LM_SITE=""
-        echo "[set_env] warning: cann_local_lm 未装于 P1 venv; 跑 bash scripts/build.sh deps" >&2
-    fi
+if [[ -n "${ASCEND_HOME_PATH:-}" ]]; then
+    export LD_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64:${LD_LIBRARY_PATH:-}"
 fi
+
+# ── PYTHONPATH: 仓根 (P2 侧脚本 import cann_local_lm 用); P1 venv 的 site-packages 不进 PYTHONPATH,
+#    否则用系统 python 跑的 dopt 子进程会先 import 到 venv 里的 torch ──
+if [[ -x "${CONVERTER_PYTHON}" ]]; then
+    "${CONVERTER_PYTHON}" -c "import cann_local_lm" 2>/dev/null \
+        || echo "[set_env] warning: cann_local_lm 未装于 P1 venv; 跑 bash build.sh deps" >&2
+fi
+if [[ ":${PYTHONPATH:-}:" != *":${PROJECT_ROOT}:"* ]]; then
+    export PYTHONPATH="${PROJECT_ROOT}:${PYTHONPATH:-}"
+fi
+
+# 注: 不在此处把 P1 venv site-packages 注入 PYTHONPATH.
+# converter 是 venv python 进程, sys.path 自动含 venv site-packages, 不需 PYTHONPATH 全局注入.
+# cann_lm_compile 是 C++ 二进制, 调 GE python bridge 加载 op_cpu 插件——PYTHONPATH 含 venv site-packages
+# 会让 GE bridge 优先找到 venv 的 ge/torch_npu (版本与 CANN 自带的不一致), 加载 op_cpu 时堆错误
+# (corrupted size vs. prev_size). 故 compile 场景必须用 CANN 自带 python site-packages (由 CANN set_env.sh 设).
 
 echo "[set_env] converter+compile 统一 env (真 CANN, 无 stubs)"
 echo "  CANN        : ${ASCEND_HOME_PATH}"

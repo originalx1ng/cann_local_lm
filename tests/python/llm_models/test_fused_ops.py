@@ -141,20 +141,46 @@ def test_npu_dynamic_quant_shape_dtype_and_roundtrip():
 
     assert y.shape == x.shape
     assert y.dtype == torch.int8
+    assert scale.shape == x.shape[:-1]
     assert scale.dtype == torch.float32
     assert (scale > 0).all()
     assert torch.isfinite(y.float()).all()
 
     expected_scale = (x.abs().amax(-1, keepdim=True) / 127.0).clamp(min=1e-8)
     torch.testing.assert_close(
-        scale, expected_scale.to(torch.float32), rtol=1e-5, atol=1e-6
+        scale, expected_scale.squeeze(-1).to(torch.float32), rtol=1e-5, atol=1e-6
     )
     expected_y = torch.clamp(torch.round(x / expected_scale), -128, 127).to(torch.int8)
     torch.testing.assert_close(y, expected_y, rtol=0, atol=0)
 
     # dequant round-trip: |y*scale - x| <= scale/2 (within one quantum step)
-    deq = y.float() * scale.float()
+    deq = y.float() * scale.unsqueeze(-1).float()
     assert torch.allclose(deq, x.float(), atol=scale.max().item())
+
+
+def test_npu_dynamic_quant_smooth_scales_and_meta_parity():
+    from torch._subclasses.fake_tensor import FakeTensorMode
+
+    for shape in ((4,), (2, 4), (1, 2, 4)):
+        numel = torch.Size(shape).numel()
+        x = torch.arange(1, numel + 1, dtype=torch.float32).reshape(shape)
+        smooth = torch.full((shape[-1],), 2.0, dtype=torch.float32)
+        y, scale = torch.ops.cann_local_lm.dynamic_quant(x, smooth_scales=smooth)
+        with FakeTensorMode():
+            fy, fscale = torch.ops.cann_local_lm.dynamic_quant(
+                torch.empty(shape, dtype=torch.float32),
+                smooth_scales=torch.empty((shape[-1],), dtype=torch.float32),
+            )
+        assert y.shape == fy.shape
+        assert scale.shape == fscale.shape == x.shape[:-1]
+        scaled = x * smooth
+        expected_scale = (scaled.abs().amax(-1, keepdim=True) / 127.0).clamp(min=1e-8)
+        y_q = torch.round(scaled / expected_scale).clamp(-128, 127)
+        expected_y = y_q.to(torch.int8)
+        torch.testing.assert_close(
+            scale, expected_scale.squeeze(-1), rtol=1e-5, atol=1e-6
+        )
+        torch.testing.assert_close(y, expected_y, rtol=0, atol=0)
 
 
 # ---------------------------------------------------------------------------
@@ -197,6 +223,31 @@ def test_npu_scatter_nd_update_2d_indices():
     for i in range(indices.shape[0]):
         expected[tuple(indices[i].tolist())] = updates[i]
     torch.testing.assert_close(out, expected)
+
+
+def test_npu_scatter_nd_update_3d_indices_bounds_and_inplace_alias():
+    from torch._subclasses.fake_tensor import FakeTensorMode
+
+    with FakeTensorMode():
+        fc = torch.empty(1, 2, 4, 2)
+        fi = torch.empty((1, 2, 3), dtype=torch.int64)
+        fu = torch.empty(1, 2, 2)
+        fo = torch.ops.cann_local_lm.scatter_nd_update_(fc, fi, fu)
+    assert fo is fc
+
+    cache = torch.zeros(1, 2, 4, 2, dtype=torch.float32)
+    idx3 = torch.tensor([[[0, 0, 1], [0, 1, 2]]], dtype=torch.int64)
+    upd3 = torch.tensor([[[1.0, 2.0], [3.0, 4.0]]], dtype=torch.float32)
+    out = torch.ops.cann_local_lm.scatter_nd_update(cache, idx3, upd3)
+    assert torch.equal(out[0, 0, 1], torch.tensor([1.0, 2.0]))
+    assert torch.equal(out[0, 1, 2], torch.tensor([3.0, 4.0]))
+
+    before = cache.clone()
+    bad_idx = torch.tensor([[0, 0, 1], [0, 0, -1]], dtype=torch.int64)
+    bad_upd = torch.ones(2, 2, dtype=torch.float32)
+    with pytest.raises(IndexError, match="out of bounds"):
+        torch.ops.cann_local_lm.scatter_nd_update_(cache, bad_idx, bad_upd)
+    assert torch.equal(cache, before)
 
 
 # ---------------------------------------------------------------------------
@@ -361,6 +412,40 @@ def test_npu_chunk_gated_delta_rule_shape_finite():
     assert final_state.shape == (B, Nv, Dv, Dk)
     assert torch.isfinite(out).all()
     assert torch.isfinite(final_state).all()
+
+
+def test_npu_chunk_gated_delta_rule_none_state_and_multibatch():
+    from torch._subclasses.fake_tensor import FakeTensorMode
+
+    torch.manual_seed(0)
+    t, nk, nv, dk, dv = 6, 2, 2, 8, 12
+    with FakeTensorMode():
+        fout, fstate = torch.ops.cann_local_lm.chunk_gated_delta_rule(
+            torch.empty(t, nk, dk),
+            torch.empty(t, nk, dk),
+            torch.empty(t, nv, dv),
+            actual_seq_lengths=torch.empty(2, dtype=torch.int32),
+            initial_state=None,
+        )
+    assert fout.shape == (t, nv, dv)
+    assert fstate.shape == (2, nv, dv, dk)
+
+    q = torch.randn(4, nk, dk, dtype=torch.float32)
+    k = torch.randn(4, nk, dk, dtype=torch.float32)
+    v = torch.randn(4, nv, dv, dtype=torch.float32)
+    beta = torch.rand(4, nv, dtype=torch.float32) * 0.1
+    g = torch.zeros(4, nv, dtype=torch.float32)
+
+    out1, st1 = torch.ops.cann_local_lm.chunk_gated_delta_rule(
+        q, k, v, beta=beta, g=g, initial_state=None
+    )
+    assert out1.shape == (4, nv, dv) and st1.shape == (1, nv, dv, dk)
+
+    init_b2 = torch.zeros(2, nv, dv, dk, dtype=torch.float32)
+    out2, st2 = torch.ops.cann_local_lm.chunk_gated_delta_rule(
+        q, k, v, beta=beta, g=g, initial_state=init_b2, actual_seq_lengths=None
+    )
+    assert out2.shape == (4, nv, dv) and st2.shape == (2, nv, dv, dk)
 
 
 # ---------------------------------------------------------------------------

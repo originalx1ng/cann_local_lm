@@ -123,7 +123,7 @@ def convert(
             target_soc=target_soc,
         )
 
-    print(f"\nDone. Output: {output_dir}")
+    print(f"\n[OK] Output: {output_dir}")
 ```
 
 <a id="command-line-parameters"></a>
@@ -136,7 +136,11 @@ def parse_args():
     parser.add_argument("--output-dir", required=True, help="epair output directory")
     parser.add_argument("--target-soc", default="KirinX90",
                         help="Target SoC for epair export (default: KirinX90). Determines dtype: "
-                             "Ascend→bfloat16, Kirin→float16.")
+                             "Ascend→bfloat16, Kirin→float16. Examples: KirinX90, "
+                             "Ascend910_9362 (A3), Ascend950DT_9575 (A5), Ascend350_354f (edge). "
+                             "A3/A5 share the datacenter export contract: 4-bit weights export as W4A16, "
+                             "dynamic FIA kvlen, bf16 KV cache. Ascend350 uses the edge attention contract "
+                             "with bf16 dtype/KV cache and 4-bit→W4A16.")
     parser.add_argument("--max-file-size", type=int, default=50*1024*1024*1024)
     parser.add_argument("--mode", default="prefill-decode", choices=["single", "prefill-decode"],
                         help="single: one shape-specialized graph; prefill-decode: prefill+decode two graphs + shared weights (default)")
@@ -146,23 +150,28 @@ def parse_args():
     quant_group = parser.add_mutually_exclusive_group()
     quant_group.add_argument("--quant-path", default=None,
                              help="Lightweight tool GPTQ output path (scenario 1). Mutually exclusive with --quant-method")
-    quant_group.add_argument("--quant-method", default=None, choices=["gptq"],
+    quant_group.add_argument("--quant-method", default=None, choices=["gptq", "awq"],
                              help="Quantization algorithm (scenario 2, auto-spawns lightweight tool, NPU/GPU/CPU). Mutually exclusive with --quant-path")
     return parser.parse_args()
 ```
 
 > dtype is derived from `--target-soc` (`_derive_dtype`): Ascend→bfloat16 (`ChunkGatedDeltaRule` op-info only declares bfloat16), Kirin→float16. No CLI override.
+>
+> SoC family predicates (`cann_local_lm/converter/__init__.py`, all prefixes case-insensitive): `is_ascend_a3` (prefix `Ascend910_93`), `is_ascend_a5` (prefix `Ascend950` or `Ascend910_95`, the latter aligned with torchair `is_arch35()` device naming), `is_ascend_edge` (prefix `Ascend350`, edge family), `is_ascend_datacenter` (A3 ∪ A5). Datacenter families (A3/A5) share the export contract: 4-bit weights → W4A16 (weight-only dequant), 8-bit → W8A8, dynamic FIA kvlen (`static_attention=False`), optional input slots preserved in epair, bf16 KV cache; **Ascend350 uses the edge attention contract** (static FA, no optional-slot preservation) with bf16 dtype/KV cache, and **4-bit weights route to W4A16** just like A3/A5 (`DAV_3510` has no `int8×int4` QBMV4 kernel, so W4A8 is unsupported), 8-bit → W8A8; Kirin keeps W4A8 + the static FA contract; A2 (Ascend910B) keeps the existing W4A8 behavior.
+> **A3/A5/350 status**: Verified end-to-end on device across A3 (Ascend910_9362, qwen3.5/gemma4 bf16 & qwen3.5 W4A16/W8A8), A5 (Ascend950PR_9589, qwen3.5/gemma4 bf16 & W4A16, embedded/external weights), and Ascend350 (Ascend350_354f, gemma4 35-layer bf16 embedded/external & W8A8/W4A16, plus qwen3.5 bf16); since CANN 9.3.0 `350-ops` does not yet ship `ChunkGatedDeltaRule` (tracked in `ops-transformer#9400`), `_a350_converter_patches.py` decomposes it into basic ops (1-step Decode + chunked Neumann doubling Prefill, default `A350_CGDR_CHUNK=16`) paired with `must_keep_origin_dtype` in `compile_main.cc`.
 
 | Parameter | Default | Description |
 |------|------|------|
 | `--hf-path` | (required) | HuggingFace model local directory |
 | `--output-dir` | (required) | epair output directory |
-| `--target-soc` | `KirinX90` | Target SoC (determines dtype derivation + swap packing format; Ascend→bfloat16, Kirin→float16) |
+| `--target-soc` | `KirinX90` | Target SoC (determines dtype derivation + swap packing format; Ascend→bfloat16, Kirin→float16; A3=`Ascend910_9362`, A5=`Ascend950DT_9575` (datacenter contract: 4-bit→W4A16, 8-bit→W8A8), 350=`Ascend350_354f` (edge attention contract + bf16 + 4-bit→W4A16, 8-bit→W8A8)) |
 | `--max-file-size` | 50GB | Max bytes per single `weights_*.bin` |
 | `--mode` | `prefill-decode` | `single` / `prefill-decode` |
 | `--num-layers` | `None` | Export only the first N layers (truncate for debugging); `None` = all; truncates `model.model.layers`, `config.num_hidden_layers` unchanged |
-| `--quant-path` | `None` | Lightweight tool GPTQ output path (scenario 1, auto-infers group_size/embed; mutually exclusive with `--quant-method gptq`) |
-| `--quant-method` | `None` | Quantization algorithm (currently only gptq; auto-spawns lightweight tool subprocess for GPTQ, scenario 2; mutually exclusive with `--quant-path`) |
+| `--quant-path` | `None` | Lightweight tool GPTQ output path (scenario 1, auto-infers group_size/embed; mutually exclusive with `--quant-method`) |
+| `--quant-method` | `None` | Quantization algorithm, either `gptq` or `awq`. Scenario 2 launches the lightweight tool in a subprocess. Mutually exclusive with `--quant-path`. |
+| `--use-embeddings` / `--no-use-embeddings` | enabled | Keep the embed_tokens lookup on the host (the runner reads `host_weights_*` from the export directory); `--no-use-embeddings` moves the lookup into the graph |
+| `--weight-bits` | `4` | Quantized weight bit width, `4` or `8`; only valid together with `--quant-method`. On A3/A5/350, 4 bit exports as W4A16 and 8 bit as W8A8 |
 
 > **load_model is hardwired to CPU** (fused ops only implemented on CPU), so **no `--device` CLI parameter is exposed**. GPTQ runs in an NPU/GPU/CPU subprocess (dopt_lm supports CPU float32), isolated via `--quant-method gptq` + subprocess (subprocess device is auto-detected by `_detect_device_type`).
 
@@ -298,6 +307,10 @@ output_dir/
 | `CONVERTER_PYTHON` | converter venv python (set after export for developer use) | `${TORCH_DELEGATE_HOME}/.venv/bin/python` |
 | `SOC_VERSION` | OM compile target SOC (om mode) | `Ascend910_9362` |
 | `GE_FUSION_SWITCH_FILE` | OM compile fusion switch config (disable AUB fusion) | `/tmp/fusion_autoub_off.cfg` |
+| `KIRIN_CONVERTER_PATCHES` | `=1` force-loads the Kirin GE converter patches (auto-loaded when `target_soc` contains kirin) | _(unset)_ |
+| `A5_CONVERTER_PATCHES` | `=1` force-loads the A5 patches (L2Norm bf16 Cast wrap; auto-loaded via `is_ascend_a5`) | _(unset)_ |
+| `A350_CONVERTER_PATCHES` | `=1` force-loads the Ascend350 patches (MatMulV3 + L2Norm Cast + CGDR decomposition; auto-loaded via `is_ascend_edge`) | _(unset)_ |
+| `A350_CGDR_CHUNK` | Prefill sub-chunk size for Ascend350 `chunk_gated_delta_rule` decomposition (bounds Neumann intermediate magnitude) | `16` |
 
 > For full environment configuration instructions, see `AGENTS.md` "Runtime Environment Setup (converter, verified)".
 

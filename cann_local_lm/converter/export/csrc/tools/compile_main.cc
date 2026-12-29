@@ -136,6 +136,56 @@ std::string DeriveOutputName(const std::string& model_json_path)
     return filename.empty() ? std::string("model") : filename;
 }
 
+// GE accepts an empty value, 0 (weights embedded in the OM), 1 (one file per weight) and
+// 2 (one combined file for all weights).
+bool ExternalWeightValueValid(const std::string& value)
+{
+    return value.empty() || value == "0" || value == "1" || value == "2";
+}
+
+std::string ToLower(std::string value)
+{
+    for (auto& ch : value) {
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    }
+    return value;
+}
+
+// GE looks a SoC up by its exact name among the platform_config ini files of the CANN
+// toolkit; a name missing there makes GE abort while initializing. Without a known
+// platform_config directory the check is left to GE.
+bool SocVersionSupported(const std::string& soc_version, const std::string& cann_home, std::string& case_match)
+{
+    if (cann_home.empty()) {
+        return true;
+    }
+    const std::string kSuffix = "/data/platform_config";
+    const std::vector<std::string> dirs = {cann_home + "/aarch64-linux" + kSuffix,
+                                           cann_home + "/x86_64-linux" + kSuffix, cann_home + kSuffix};
+    const std::string soc_lower = ToLower(soc_version);
+    bool found_dir = false;
+    for (const auto& dir : dirs) {
+        std::error_code ec;
+        if (!std::filesystem::is_directory(dir, ec)) {
+            continue;
+        }
+        found_dir = true;
+        for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+            if (entry.path().extension() != ".ini") {
+                continue;
+            }
+            const std::string name = entry.path().stem().string();
+            if (name == soc_version) {
+                return true;
+            }
+            if (case_match.empty() && ToLower(name) == soc_lower) {
+                case_match = name;
+            }
+        }
+    }
+    return !found_dir;
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -184,6 +234,16 @@ int main(int argc, char* argv[])
         return -1;
     }
 
+    const char* external_weight_env = std::getenv("GE_EXTERNAL_WEIGHT");
+    const std::string external_weight = (external_weight_env != nullptr) ? external_weight_env : "";
+    if (!ExternalWeightValueValid(external_weight)) {
+        std::cerr << "[ERROR] GE_EXTERNAL_WEIGHT='" << external_weight
+                  << "' is invalid; expected 0 (weights embedded in the OM), 1 (one file per weight)"
+                     " or 2 (one combined file for all weights)"
+                  << std::endl;
+        return -1;
+    }
+
     constexpr size_t kTotalStages = 3;
     const std::string model_json_path = positional[0];
     const std::string weights_index_path = positional[1];
@@ -197,25 +257,59 @@ int main(int argc, char* argv[])
 
     const char* soc_env = std::getenv("SOC_VERSION");
     const std::string soc_version = (soc_env != nullptr) ? std::string(soc_env) : std::string("KirinX90");
+    if (soc_env == nullptr) {
+        std::cout << "[INFO] SOC_VERSION is not set; using " << soc_version << std::endl;
+    }
+    const char* cann_home_env = std::getenv("ASCEND_HOME_PATH");
+    const std::string cann_home = (cann_home_env != nullptr) ? cann_home_env : "";
+    std::string soc_case_match;
+    if (!SocVersionSupported(soc_version, cann_home, soc_case_match)) {
+        std::cerr << "[ERROR] SOC_VERSION='" << soc_version << "' is not a SoC of the CANN toolkit at " << cann_home
+                  << " (no platform_config/" << soc_version << ".ini)." << std::endl;
+        if (!soc_case_match.empty()) {
+            std::cerr << "        SoC names are case-sensitive; use '" << soc_case_match << "'." << std::endl;
+        }
+        return -1;
+    }
     std::map<ge::AscendString, ge::AscendString> init_options = GlobalOptionsWithSoc(soc_version);
 
-    // On A3 GE packages its temporary external weights under <om>/weight and
-    // stores a relative FileConstant location, so the OM directory can be moved.
-    const bool is_a3 = soc_version.rfind("Ascend910_93", 0) == 0;
-    const bool is_x90 = soc_version == "KirinX90" || soc_version == "kirinx90";
-    if (is_a3 || is_x90) {
-        // A3 ChunkGatedDeltaRule requires a BF16 recurrent state. GE can
-        // promote it to FP32 and select a kernel unavailable on this device.
+    // Case-insensitive, matching Python is_ascend_a3/is_ascend_a5/is_ascend_edge.
+    const std::string soc_lower = ToLower(soc_version);
+    const bool is_kirin = soc_lower.rfind("kirin", 0) == 0;
+    const bool is_x90 = soc_lower == "kirinx90";
+    const bool is_a3 = soc_lower.rfind("ascend910_93", 0) == 0;
+    // ascend910_95: keep in sync with Python is_ascend_a5 (torchair is_arch35 naming).
+    const bool is_a5 = soc_lower.rfind("ascend950", 0) == 0 || soc_lower.rfind("ascend910_95", 0) == 0;
+    const bool is_edge350 = soc_lower.rfind("ascend350", 0) == 0;
+    const bool is_ascend_dc = is_a3 || is_a5;
+    // All Ascend SoCs here (A3/A5 datacenter + 350 edge) save a plain .om via the
+    // GE offline flow and auto-relocate external weights; only Kirin goes mobile (.omc).
+    const bool is_ascend = is_ascend_dc || is_edge350;
+    if (is_ascend_dc || is_x90) {
+        // ChunkGatedDeltaRule requires a BF16 recurrent state on datacenter SoCs.
+        // GE can promote it to FP32 and select a kernel unavailable on the device.
         // X90 FP32 gates/custom operators must not be silently reduced to FP16.
         init_options.emplace(ge::AscendString("ge.exec.precision_mode"), ge::AscendString("must_keep_origin_dtype"));
+    } else if (is_edge350) {
+        // 350 qwen3.5 no-ops decomposition computes chunk_gated_delta_rule in FP32
+        // (Neumann doubling). GE's default precision mode downgrades FP32
+        // BatchMatMulV3 to FP16 on ascend350 (peak |A^2^j| intermediates can
+        // overflow fp16 range on real weight distributions) — keep origin dtype.
+        init_options.emplace(ge::AscendString("ge.exec.precision_mode"), ge::AscendString("must_keep_origin_dtype"));
+        std::cout << "[INFO] ascend350: ge.exec.precision_mode=must_keep_origin_dtype" << std::endl;
     }
     if (is_x90) {
         // Source OPP updates can retain the same operator signature. Rebuild
         // kernels so an older cached implementation cannot enter a new OMC.
         init_options.emplace(ge::AscendString("ge.op_compiler_cache_mode"), ge::AscendString("disable"));
     }
+    // Weight externalization: only Kirin sets ge.externalWeightDir explicitly; Ascend
+    // SoCs (A3/A5/350/A2) must NOT — GE there auto-relocates weights to <om>/weight,
+    // gated only by the ge.externalWeight build option. An explicit extDir leaves a
+    // dir prefix in the FileConstant location that the load side prepends again
+    // (file_constant_kernel) -> aclmdlLoadFromFile 500002.
     std::string weight_dir_path;
-    if (const char* w = std::getenv("GE_EXTERNAL_WEIGHT"); w != nullptr && w[0] != '0' && !is_a3) {
+    if (!external_weight.empty() && external_weight != "0" && is_kirin) {
         std::filesystem::path weight_dir = std::filesystem::path(output_name).parent_path() / "weight";
         std::filesystem::create_directories(weight_dir);
         weight_dir_path = weight_dir.string();
@@ -295,9 +389,13 @@ int main(int argc, char* argv[])
     if (const char* v = std::getenv("GE_OPT_SWITCH")) {
         build_options.emplace(ge::AscendString("ge.optimizationSwitch"), ge::AscendString(v));
     }
-    if (const char* v = std::getenv("GE_EXTERNAL_WEIGHT")) {
-        build_options.emplace(ge::AscendString("ge.externalWeight"), ge::AscendString(v));
-        std::cout << "[INFO] ge.externalWeight=" << v << " (0=内嵌/1=分文件/2=全合一)" << std::endl;
+    if (!external_weight.empty()) {
+        build_options.emplace(ge::AscendString("ge.externalWeight"), ge::AscendString(external_weight.c_str()));
+        std::cout << "[INFO] ge.externalWeight=" << external_weight << " (0=内嵌/1=分文件/2=全合一)" << std::endl;
+    } else {
+        std::cout
+            << "[INFO] ge.externalWeight 未设置: 权重内嵌进 OM (设置 GE_EXTERNAL_WEIGHT=2 生成外置权重目录 weight/)"
+            << std::endl;
     }
     ge::graphStatus build_status = aclgrphBuildModel(graph, build_options, model);
     if (build_status != ge::GRAPH_SUCCESS) {
@@ -310,16 +408,17 @@ int main(int argc, char* argv[])
 
     // kirinx90里面调用aclgrphSaveModel流程里面自己调用的SaveToOmModel流程
     const std::string mobile_tmp = "onlinec";
-    if (!is_a3 && std::filesystem::exists(mobile_tmp)) {
-        const std::string out_ext = (soc_version.rfind("Kirin", 0) == 0) ? ".omc" : ".om";
-        const std::string dst = output_name + out_ext;
+    if (is_kirin && std::filesystem::exists(mobile_tmp)) {
+        const std::string dst = output_name + ".omc";
         std::filesystem::rename(mobile_tmp, dst);
         std::cout << "[PASS] mobile model path: renamed " << mobile_tmp << " -> " << dst
                   << " (size: " << std::filesystem::file_size(dst) << " bytes)" << std::endl;
     } else {
         std::cout << "[INFO] model size: " << model.length << " bytes" << std::endl;
-        ge::graphStatus save_status = is_a3 ? SaveA3Model(output_name, model) :
-                                              ge::aclgrphSaveModel(output_name.c_str(), model);
+        // Ascend (A3/A5/350): GE may append a host os/arch suffix to the OM;
+        // SaveA3Model normalizes it back to <output_name>.om.
+        ge::graphStatus save_status = is_ascend ? SaveA3Model(output_name, model) :
+                                                  ge::aclgrphSaveModel(output_name.c_str(), model);
         if (save_status != ge::GRAPH_SUCCESS) {
             std::cerr << "[ERROR] aclgrphSaveModel failed, status: " << save_status << std::endl;
             ge::aclgrphBuildFinalize();

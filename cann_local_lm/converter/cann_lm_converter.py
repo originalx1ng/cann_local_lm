@@ -26,6 +26,9 @@ import sys
 from pathlib import Path
 
 os.environ.setdefault("TORCH_DEVICE_BACKEND_AUTOLOAD", "0")
+# protobuf C++ 扩展与 PyTorch 编译的 protobuf ABI 不兼容，serialize() 时会 segfault；
+# 必须在 google.protobuf 首次 import 之前设纯 Python 实现（与 torch_delegate conftest.py 一致）。
+os.environ.setdefault("PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
 
 import torch
 
@@ -37,8 +40,9 @@ if str(_PROJECT_ROOT) not in sys.path:
 def _derive_dtype(target_soc: str) -> torch.dtype:
     """Derive weight dtype from --target-soc.
 
-    Ascend family (910/950) → bfloat16: ChunkGatedDeltaRule (qwen3.5 linear_attn)
-    op-info on Ascend declares input dtype=bfloat16 only (no float16 kernel).
+    Ascend family (910/950/350) → bfloat16: ChunkGatedDeltaRule (qwen3.5 linear_attn)
+    op-info on Ascend declares input dtype=bfloat16 only (no float16 kernel);
+    Ascend350 op-info (FIA/RmsNorm/RotaryPositionEmbedding/MatMulV3) also declares bf16.
     Kirin (KirinX90) → float16: kirinx90 op-info supports float16.
     """
     s = (target_soc or "").lower()
@@ -170,7 +174,7 @@ def convert(
             target_soc=target_soc,
         )
 
-    print(f"\nDone. Output: {output_dir}")
+    print(f"\n[OK] Output: {output_dir}")
 
 
 def parse_args() -> argparse.Namespace:
@@ -185,7 +189,11 @@ def parse_args() -> argparse.Namespace:
         "--target-soc",
         default="KirinX90",
         help="Target SoC for epair export (default: KirinX90). Determines dtype: "
-        "Ascend→bfloat16, Kirin→float16.",
+        "Ascend→bfloat16, Kirin→float16. Examples: KirinX90, Ascend910_9362 (A3), "
+        "Ascend950DT_9575 (A5), Ascend350_354f (edge). A3/A5 share the datacenter "
+        "export contract: 4-bit weights export as W4A16, dynamic FIA kvlen, bf16 KV "
+        "cache. Ascend350 uses the edge attention contract with bf16 dtype/KV cache "
+        "and 4-bit→W4A16.",
     )
     parser.add_argument(
         "--max-file-size",

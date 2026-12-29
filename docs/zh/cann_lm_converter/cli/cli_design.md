@@ -123,7 +123,7 @@ def convert(
             target_soc=target_soc,
         )
 
-    print(f"\nDone. Output: {output_dir}")
+    print(f"\n[OK] Output: {output_dir}")
 ```
 
 <a id="命令行参数"></a>
@@ -136,7 +136,11 @@ def parse_args():
     parser.add_argument("--output-dir", required=True, help="epair 输出目录")
     parser.add_argument("--target-soc", default="KirinX90",
                         help="Target SoC for epair export (default: KirinX90). Determines dtype: "
-                             "Ascend→bfloat16, Kirin→float16.")
+                             "Ascend→bfloat16, Kirin→float16. Examples: KirinX90, "
+                             "Ascend910_9362 (A3), Ascend950DT_9575 (A5), Ascend350_354f (edge). "
+                             "A3/A5 share the datacenter export contract: 4-bit weights export as W4A16, "
+                             "dynamic FIA kvlen, bf16 KV cache. Ascend350 uses the edge attention contract "
+                             "with bf16 dtype/KV cache and 4-bit→W4A16.")
     parser.add_argument("--max-file-size", type=int, default=50*1024*1024*1024)
     parser.add_argument("--mode", default="prefill-decode", choices=["single", "prefill-decode"],
                         help="single: 一张形状特化图; prefill-decode: prefill+decode 两图 + 共享权重 (默认)")
@@ -146,23 +150,28 @@ def parse_args():
     quant_group = parser.add_mutually_exclusive_group()
     quant_group.add_argument("--quant-path", default=None,
                              help="轻量化工具 GPTQ 产物路径 (场景 1). 与 --quant-method 互斥")
-    quant_group.add_argument("--quant-method", default=None, choices=["gptq"],
+    quant_group.add_argument("--quant-method", default=None, choices=["gptq", "awq"],
                              help="量化算法 (场景 2, 自动 spawn 轻量化工具, NPU/GPU/CPU). 与 --quant-path 互斥")
     return parser.parse_args()
 ```
 
 > dtype 由 `--target-soc` 派生（`_derive_dtype`）：Ascend→bfloat16（`ChunkGatedDeltaRule` op-info 只声明 bfloat16），Kirin→float16。无 CLI 覆盖。
+>
+> SoC 分族判定（`cann_local_lm/converter/__init__.py`，前缀均大小写不敏感）：`is_ascend_a3`（前缀 `Ascend910_93`）、`is_ascend_a5`（前缀 `Ascend950` 或 `Ascend910_95`，后者对齐 torchair `is_arch35()` 设备名口径）、`is_ascend_edge`（前缀 `Ascend350`，边缘系列）、`is_ascend_datacenter`（A3 ∪ A5）。数据中心族（A3/A5）共享导出契约：4bit 权重 → W4A16（weight-only 反量化）、8bit → W8A8、FIA 动态 kvlen（`static_attention=False`）、epair 保留可选输入占位、KV cache bf16；**Ascend350 走边缘 attention 契约**（静态 FA、不保留可选占位）+ dtype=bf16、KV cache bf16，且 **4bit 权重与 A3/A5 统一走 W4A16**（`DAV_3510` 无 `int8×int4` QBMV4 kernel，不支持 W4A8）、8bit → W8A8；Kirin 保持 W4A8 + 静态 FA 契约；A2（Ascend910B）维持存量 W4A8 行为不变。
+> **A3/A5/350 状态**：A3（Ascend910_9362，qwen3.5/gemma4 bf16 及 qwen3.5 W4A16/W8A8）、A5（Ascend950PR_9589，qwen3.5/gemma4 bf16 及 W4A16，内置/外置双模式）、Ascend350（Ascend350_354f，gemma4 35 层 bf16 内置/外置及 W8A8/W4A16，以及 qwen3.5 bf16）均已真机全链路验证通过；针对 CANN 9.3.0 `350-ops` 尚未提供 `ChunkGatedDeltaRule` 算子（`ops-transformer#9400`），`_a350_converter_patches.py` 通过基础算子图级分解（Decode 单步 + Prefill 子块 Neumann 倍增，默认 `A350_CGDR_CHUNK=16`）与 `compile_main.cc` 的 `must_keep_origin_dtype` 无算子仓依赖打通 qwen3.5。
 
 | 参数　　　　　　　　 | 默认值　　　　　 | 说明　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　|
 | ----------------------| ------------------| ---------------------------------------------------------------------------------------------------------------------------------------------|
 | `--hf-path`　　　　　| (必填)　　　　　 | HuggingFace 模型本地目录　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　|
 | `--output-dir`　　　 | (必填)　　　　　 | epair 输出目录　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　|
-| `--target-soc`　　　 | `KirinX90`　　　| 目标 SoC（决定 dtype 派生 + swap 打包格式；Ascend→bfloat16, Kirin→float16）　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　 |
+| `--target-soc`　　　 | `KirinX90`　　　| 目标 SoC（决定 dtype 派生 + swap 打包格式；Ascend→bfloat16, Kirin→float16；A3=`Ascend910_9362`、A5=`Ascend950DT_9575`（数据中心契约：4bit→W4A16、8bit→W8A8）、350=`Ascend350_354f`（边缘 attention 契约 + bf16 + 4bit→W4A16、8bit→W8A8））　|
 | `--max-file-size`　　| 50GB　　　　　　 | 单个 `weights_*.bin` 最大字节数　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　 |
 | `--mode`　　　　　　 | `prefill-decode` | `single` / `prefill-decode`　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　 |
 | `--num-layers`　　　 | `None`　　　　　 | 只导出前 N 层（截层调试）；`None` = 全部；截 `model.model.layers`，`config.num_hidden_layers` 不变 |
-| `--quant-path`　　　 | `None`　　　　　 | 轻量化工具 GPTQ 产物路径（场景 1，自动推断 group_size/embed；与 `--quant-method gptq` 互斥）　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　 |
-| `--quant-method`　　 | `None`　　　　　 | 量化算法（当前仅 gptq；自动 spawn 轻量化工具 subprocess 跑 GPTQ，场景 2；与 `--quant-path` 互斥）　　　　　　　　　　　　　　　　　　　　　　　　　　 |
+| `--quant-path`　　　 | `None`　　　　　 | 轻量化工具 GPTQ 产物路径（场景 1，自动推断 group_size/embed；与 `--quant-method` 互斥）　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　 |
+| `--quant-method`　　 | `None`　　　　　 | 量化算法，可选 `gptq` 或 `awq`。场景 2 自动启动轻量化工具子进程。与 `--quant-path` 互斥。　　　　　　　　　　　　　　　　　　　　　　　　　　 |
+| `--use-embeddings` / `--no-use-embeddings` | 开启 | embed_tokens 查表外置到 host（runner 读导出目录中的 `host_weights_*`）；`--no-use-embeddings` 则查表入图 |
+| `--weight-bits` | `4` | 量化位宽 `4` / `8`，仅配合 `--quant-method` 使用。A3/A5/350 上 4 bit 导出为 W4A16，8 bit 导出为 W8A8 |
 
 > **load_model 写死 CPU**（融合算子只在 CPU 实现），故**不暴露 `--device` CLI 参数**。GPTQ 跑在 NPU/GPU/CPU subprocess（dopt_lm 支持 CPU float32），通过 `--quant-method gptq` + subprocess 隔离（subprocess 设备由 `_detect_device_type` 自动检测）。
 
@@ -298,6 +307,10 @@ output_dir/
 | `CONVERTER_PYTHON` | converter venv python (export 设置后供开发者用) | `${TORCH_DELEGATE_HOME}/.venv/bin/python` |
 | `SOC_VERSION` | OM 编译目标 SOC (om 模式) | `Ascend910_9362` |
 | `GE_FUSION_SWITCH_FILE` | OM 编译 fusion switch 配置 (关 AUB fusion) | `/tmp/fusion_autoub_off.cfg` |
+| `KIRIN_CONVERTER_PATCHES` | `=1` 强制加载 Kirin GE converter 补丁（默认按 `target_soc` 含 kirin 自动加载） | _(未设)_ |
+| `A5_CONVERTER_PATCHES` | `=1` 强制加载 A5 补丁（L2Norm bf16 Cast 包裹；默认按 `is_ascend_a5` 自动加载） | _(未设)_ |
+| `A350_CONVERTER_PATCHES` | `=1` 强制加载 Ascend350 补丁（MatMulV3 + L2Norm Cast + CGDR 图级分解；默认按 `is_ascend_edge` 自动加载） | _(未设)_ |
+| `A350_CGDR_CHUNK` | Ascend350 `chunk_gated_delta_rule` 图级分解 Prefill 子块大小（避免大窗口 Neumann 中间量抵消） | `16` |
 
 > 环境配置完整说明见 `AGENTS.md` "运行环境设置（converter，已验证）"。
 

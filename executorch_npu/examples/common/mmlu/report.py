@@ -9,6 +9,7 @@
 
 import argparse
 import json
+import math
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -21,6 +22,82 @@ SCORE_RE = re.compile(
 
 def ratio(correct: int, count: int) -> float:
     return correct / count if count else 0.0
+
+
+def validate_sample_coverage(samples: list[dict], scores: dict) -> None:
+    sample_ids = set()
+    duplicates = set()
+    for sample in samples:
+        sample_id = sample["id"]
+        if type(sample_id) is not int:
+            raise ValueError(f"sample ID must be an integer: {sample_id!r}")
+        if sample_id in sample_ids:
+            duplicates.add(sample_id)
+        sample_ids.add(sample_id)
+    if duplicates:
+        raise ValueError(
+            f"sample file contains duplicate ids: {sorted(duplicates)[:10]}"
+        )
+    if set(scores) != sample_ids:
+        missing = sorted(sample_ids - scores.keys())
+        unexpected = sorted(scores.keys() - sample_ids)
+        raise RuntimeError(
+            f"score coverage mismatch: {len(scores)}/{len(samples)}; "
+            f"missing IDs: {missing[:10]}, unexpected IDs: {unexpected[:10]}"
+        )
+
+
+def read_scores(logs):
+    scores = {}
+    for log_path in logs:
+        for line in log_path.read_text().splitlines():
+            match = SCORE_RE.fullmatch(line.strip())
+            if match:
+                sample_id = int(match.group(1))
+                if sample_id in scores:
+                    raise ValueError(f"duplicate choice scores for sample {sample_id}")
+                values = [float(match.group(index)) for index in range(2, 6)]
+                if not all(math.isfinite(value) for value in values):
+                    raise ValueError(
+                        f"non-finite choice score for sample {sample_id} in {log_path}"
+                    )
+                scores[sample_id] = values
+    return scores
+
+
+def read_reference(path, records, scores):
+    reference = {
+        int(record["id"]): record
+        for record in (json.loads(line) for line in path.read_text().splitlines())
+    }
+    if set(reference) != set(scores):
+        raise ValueError("reference and current run have different sample IDs")
+    for record in records:
+        other = reference[record["id"]]
+        reference_scores = other.get("scores", {})
+        if not isinstance(reference_scores, dict):
+            raise ValueError(
+                f"invalid reference scores for sample {record['id']}: {path}"
+            )
+        for choice, score in reference_scores.items():
+            if type(score) not in (int, float):
+                raise ValueError(
+                    f"invalid reference score for sample {record['id']}, "
+                    f"choice {choice}: {path}"
+                )
+            if isinstance(score, float) and not math.isfinite(score):
+                raise ValueError(
+                    f"non-finite reference score for sample {record['id']}, "
+                    f"choice {choice}: {path}"
+                )
+        fields = ("prompt", "answer", "subject", "language")
+        if tuple(record.get(field) for field in fields) != tuple(
+            other.get(field) for field in fields
+        ):
+            raise ValueError(
+                f"reference sample {record['id']} has different prompt or answer"
+            )
+    return reference
 
 
 def main() -> None:
@@ -47,17 +124,8 @@ def main() -> None:
     if protocol_metadata and protocol_metadata.get("benchmark") != benchmark:
         raise ValueError("protocol metadata does not match sample benchmark")
     num_fewshot = protocol_metadata.get("num_fewshot", 5)
-    scores = {}
-    for log_path in args.logs:
-        for line in log_path.read_text().splitlines():
-            match = SCORE_RE.fullmatch(line.strip())
-            if match:
-                sample_id = int(match.group(1))
-                if sample_id in scores:
-                    raise ValueError(f"duplicate choice scores for sample {sample_id}")
-                scores[sample_id] = [float(match.group(index)) for index in range(2, 6)]
-    if set(scores) != set(range(len(samples))):
-        raise RuntimeError(f"score coverage mismatch: {len(scores)}/{len(samples)}")
+    scores = read_scores(args.logs)
+    validate_sample_coverage(samples, scores)
     by_subject = defaultdict(lambda: [0, 0])
     by_language = defaultdict(lambda: [0, 0])
     by_language_subject = defaultdict(lambda: defaultdict(lambda: [0, 0]))
@@ -129,23 +197,7 @@ def main() -> None:
         }
         summary["truncated"] = sum(bool(record["left_truncated"]) for record in records)
     if args.reference is not None:
-        reference = {
-            int(record["id"]): record
-            for record in (
-                json.loads(line) for line in args.reference.read_text().splitlines()
-            )
-        }
-        if set(reference) != set(scores):
-            raise ValueError("reference and current run have different sample IDs")
-        for record in records:
-            other = reference[record["id"]]
-            fields = ("prompt", "answer", "subject", "language")
-            if tuple(record.get(field) for field in fields) != tuple(
-                other.get(field) for field in fields
-            ):
-                raise ValueError(
-                    f"reference sample {record['id']} has different prompt or answer"
-                )
+        reference = read_reference(args.reference, records, scores)
         agreement = sum(
             record["prediction"] == reference[record["id"]]["prediction"]
             for record in records

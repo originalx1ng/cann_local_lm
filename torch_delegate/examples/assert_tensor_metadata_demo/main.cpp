@@ -26,6 +26,7 @@
 #include "ge/ge_api_v2.h"
 #include "graph/graph.h"
 #include "torch_delegate/epair_model_loader.h"
+#include "../common/model_lifecycle.h"
 #include "acl/acl_rt.h"
 
 #include <cstring>
@@ -53,17 +54,30 @@ std::string Dirname(const std::string &path) {
   return (pos == std::string::npos) ? "." : path.substr(0, pos);
 }
 
+std::vector<char> ReadOpenedBinaryStream(std::ifstream &file, const std::string &path) {
+  file.seekg(0, std::ios::end);
+  const std::streamoff raw_size = file.tellg();
+  if (!file || raw_size < 0) {
+    throw std::runtime_error("Cannot stat size: " + path);
+  }
+  const size_t size = static_cast<size_t>(raw_size);
+  file.seekg(0, std::ios::beg);
+  std::vector<char> data(size);
+  if (size > 0) {
+    file.read(data.data(), static_cast<std::streamsize>(size));
+    if (!file) {
+      throw std::runtime_error("Short read: " + path);
+    }
+  }
+  return data;
+}
+
 std::vector<char> ReadBinaryFile(const std::string &path) {
   std::ifstream file(path, std::ios::binary);
   if (!file) {
     throw std::runtime_error("Cannot open: " + path);
   }
-  file.seekg(0, std::ios::end);
-  size_t size = file.tellg();
-  file.seekg(0, std::ios::beg);
-  std::vector<char> data(size);
-  file.read(data.data(), size);
-  return data;
+  return ReadOpenedBinaryStream(file, path);
 }
 
 // ---- 输入元数据解析 ----
@@ -272,6 +286,7 @@ void PrintTensor(const gert::Tensor &tensor, int index) {
 void RunWithCompileAndLoad(const char *epair_path, const std::vector<gert::Tensor> &inputs) {
   PrintStage(2, 4, "CompileAndLoad + RunModelWithStreamAsync");
 
+  td_example::LoadStream load_stream;
   td::EpairModelLoader loader(epair_path);
   std::cout << "  [OK] EpairModelLoader constructed" << std::endl;
 
@@ -280,12 +295,12 @@ void RunWithCompileAndLoad(const char *epair_path, const std::vector<gert::Tenso
   };
 
   // 创建 ACL stream
-  aclrtStream stream = nullptr;
-  auto acl_ret = aclrtCreateStream(&stream);
-  if (acl_ret != ACL_SUCCESS) {
-    std::cerr << "  [FAIL] aclrtCreateStream failed, ret=" << acl_ret << std::endl;
+  const auto stream_status = load_stream.Create();
+  if (stream_status != ACL_SUCCESS) {
+    std::cerr << "[ERROR] Creating the load stream failed, error: " << stream_status << std::endl;
     return;
   }
+  const auto stream = load_stream.Get();
   std::cout << "  [OK] aclrtCreateStream" << std::endl;
 
   auto status = loader.CompileAndLoad(options, stream);
@@ -293,7 +308,6 @@ void RunWithCompileAndLoad(const char *epair_path, const std::vector<gert::Tenso
     std::cerr << "  [FAIL] CompileAndLoad failed, status=" << status << std::endl;
     auto err = ge::GEGetErrorMsgV3();
     std::cerr << "  " << err.GetString() << std::endl;
-    aclrtDestroyStream(stream);
     return;
   }
   std::cout << "  [OK] Compile and load finished" << std::endl;
@@ -304,12 +318,11 @@ void RunWithCompileAndLoad(const char *epair_path, const std::vector<gert::Tenso
     std::cerr << "  [FAIL] RunModelWithStreamAsync failed, status=" << status << std::endl;
     auto err = ge::GEGetErrorMsgV3();
     std::cerr << "  " << err.GetString() << std::endl;
-    aclrtDestroyStream(stream);
     return;
   }
 
   // 同步 stream, 确保异步推理完成
-  acl_ret = aclrtSynchronizeStream(stream);
+  const auto acl_ret = aclrtSynchronizeStream(stream);
   if (acl_ret != ACL_SUCCESS) {
     std::cerr << "  [FAIL] aclrtSynchronizeStream failed, ret=" << acl_ret << std::endl;
   }
@@ -349,9 +362,6 @@ void RunWithCompileAndLoad(const char *epair_path, const std::vector<gert::Tenso
     }
     std::cout << "  [save] " << out_path << std::endl;
   }
-
-  // 销毁 stream
-  aclrtDestroyStream(stream);
 }
 
 }  // namespace
@@ -393,7 +403,7 @@ int main(int argc, char *argv[]) {
     inputs = BuildAllInputs(epair_dir, input_buffers);
   } catch (const std::exception &e) {
     std::cerr << "[FAIL] Failed to build inputs: " << e.what() << std::endl;
-    ge::GEFinalizeV2();
+    (void)td_example::Finalize();
     return -1;
   }
   std::cout << "  [OK] Built " << inputs.size() << " input(s)" << std::endl;
@@ -413,11 +423,8 @@ int main(int argc, char *argv[]) {
   if (!ref_file) {
     std::cout << "  [SKIP] Reference output not found: " << ref_path << std::endl;
   } else {
-    ref_file.seekg(0, std::ios::end);
-    size_t ref_size = ref_file.tellg();
-    ref_file.seekg(0, std::ios::beg);
-    std::vector<char> ref_data(ref_size);
-    ref_file.read(ref_data.data(), ref_size);
+    std::vector<char> ref_data = ReadOpenedBinaryStream(ref_file, ref_path);
+    const size_t ref_size = ref_data.size();
 
     std::cout << "  Reference output size: " << ref_size << " bytes (" << (ref_size / sizeof(float)) << " floats)"
               << std::endl;
@@ -441,11 +448,8 @@ int main(int argc, char *argv[]) {
     if (!cpp_file) {
       std::cout << "  [SKIP] " << cpp_out << " does not exist" << std::endl;
     } else {
-      cpp_file.seekg(0, std::ios::end);
-      size_t cpp_size = cpp_file.tellg();
-      cpp_file.seekg(0, std::ios::beg);
-      std::vector<char> cpp_data(cpp_size);
-      cpp_file.read(cpp_data.data(), cpp_size);
+      std::vector<char> cpp_data = ReadOpenedBinaryStream(cpp_file, cpp_out);
+      const size_t cpp_size = cpp_data.size();
 
       // 打印 C++ 输出数据
       {
@@ -484,7 +488,9 @@ int main(int argc, char *argv[]) {
   // [4/4] 清理
   // =========================================================
   PrintStage(4, 4, "Cleanup");
-  ge::GEFinalizeV2();
+  if (!td_example::Finalize()) {
+    return -1;
+  }
   std::cout << "  [OK] GE finalized" << std::endl;
 
   std::cout << "\n"

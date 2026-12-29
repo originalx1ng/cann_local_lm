@@ -34,7 +34,9 @@ English | [简体中文](../../../zh/cann_lm_converter/cli/INDEX.md)
 | `--mode` | `prefill-decode` | `single` / `prefill-decode` |
 | `--num-layers` | — | Export only the first N layers (slicing/debugging, None=all) |
 | `--quant-path` | — | CANN lightweight tool GPTQ output path (quantization integration, see [INDEX.md](../quant/INDEX.md)) |
-| `--quant-method` | — | Quantization algorithm (currently only gptq; auto-spawns lightweight tool, scenario 2, implemented; mutually exclusive with --quant-path) |
+| `--quant-method` | — | Quantization algorithm, either `gptq` or `awq`. Scenario 2 launches the lightweight tool in a subprocess. Mutually exclusive with `--quant-path`. |
+| `--use-embeddings` / `--no-use-embeddings` | enabled | Keep the embed_tokens lookup on the host (the runner reads `host_weights_*` from the export directory); `--no-use-embeddings` moves the lookup into the graph |
+| `--weight-bits` | `4` | Quantized weight bit width, `4` or `8`; only valid together with `--quant-method`. On A3/A5/350, 4 bit exports as W4A16 and 8 bit as W8A8 |
 
 > For full parameter descriptions, see [cli_design.md](./cli_design.md) "Command-Line Parameters".
 
@@ -55,7 +57,7 @@ parse_args → convert → loader.load_model (export_index) → [optional quant 
 | Script direct call | `python cann_local_lm/converter/cann_lm_converter.py --hf-path ... --output-dir ...` |
 | Module entry | `python -m cann_local_lm.converter.cann_lm_converter --hf-path ... --output-dir ...` |
 
-> console_scripts registration: `scripts/cann_lm_converter/pyproject.toml:20-21` `cann-lm-converter = "cann_local_lm.converter.cann_lm_converter:main"`
+> console_scripts registration: `scripts/cann_lm_converter/pyproject.toml` `[project.scripts]` `cllm-converter = "cann_local_lm.converter.cann_lm_converter:main"`
 
 ### Usage Examples
 
